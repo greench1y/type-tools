@@ -622,7 +622,9 @@ function buildPanel() {
   g.querySelectorAll('.slides input').forEach(el => el.onchange = () => { const k = el.dataset.k; P.slides = el.checked ? [...P.slides, k].sort((a, b) => ok.indexOf(a) - ok.indexOf(b)) : P.slides.filter(x => x !== k); save(); });
   ui.check(g, 'Swap colours on every other slide', () => P.alt, v => { P.alt = v; if (P.view === 'all') drawAll(); });
   ui.note(g, 'Each slide uses its own options from the Post group, with today’s colours and format. Page numbers go in the footer.');
-  ui.button(g, 'Save carousel (ZIP)', exportCarousel);
+  ui.button(g, 'Save carousel (ZIP)', () => exportCarousel(false));
+  ui.button(g, 'Save carousel as video (ZIP)', () => exportCarousel(true));
+  ui.note(g, 'Video: every moving slide is an MP4 loop, a static one stays PNG.');
   $('#transport').hidden = P.motion === 'none';
   /* a static post has no video */
   const mp = $('#bMP4'); if (mp) { mp.disabled = P.motion === 'none'; mp.title = P.motion === 'none' ? 'Static post: pick a motion for video' : 'Video of the selected post, one loop'; }
@@ -718,25 +720,42 @@ async function exportMP4() {
   const busy = document.createElement('div'); busy.className = 'busy'; busy.textContent = 'Encoding video…'; document.body.appendChild(busy);
   const was = playing; playing = false; exporting = true;
   try {
+    render(0, null, P.scale);
     const blob = await recordMP4(cv, x => render(x, null, P.scale), P.loop, 30, p => busy.textContent = `Encoding video… ${Math.round(p * 100)}%`);
     download(blob, fname('mp4'));
   } catch (e) { toast(e.message); }
   busy.remove(); playing = was; exporting = false; render(t);
 }
-async function exportCarousel() {
+/* video: each slide keeps the current motion when it has it, else its own first one; a slide with no motion stays a PNG */
+async function exportCarousel(video) {
   const ok = postsOk(), list = P.slides.filter(k => ok.includes(k));
   if (!list.length) return toast('Tick at least one slide.');
-  const keep = { post: P.post, motion: P.motion }, files = []; exporting = true;
-  for (let i = 0; i < list.length; i++) {
-    P.post = list[i];
-    if (P.alt && i % 2) { [P.bg, P.ink] = [P.ink, P.bg]; P.acc = P.ink; }
-    render(0, `${String(i + 1).padStart(2, '0')} / ${String(list.length).padStart(2, '0')}`, P.scale);
-    files.push({ name: `${String(i + 1).padStart(2, '0')}-${list[i]}.png`, blob: await canvasBlob(cv) });
-    if (P.alt && i % 2) { [P.bg, P.ink] = [P.ink, P.bg]; P.acc = P.ink; }
-  }
-  Object.assign(P, keep); exporting = false; render(staticT());
-  download(await zip(files), fname('zip', '-carousel'));
-  toast(`${files.length} slides saved`);
+  const keep = { post: P.post, motion: P.motion, bg: P.bg, ink: P.ink, acc: P.acc }, files = [], was = playing;
+  let busy = null;
+  if (video) { busy = document.createElement('div'); busy.className = 'busy'; document.body.appendChild(busy); playing = false; }
+  exporting = true;
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i], pg = `${String(i + 1).padStart(2, '0')} / ${String(list.length).padStart(2, '0')}`, base = `${String(i + 1).padStart(2, '0')}-${k}`;
+      P.post = k; P.bg = keep.bg; P.ink = keep.ink; P.acc = keep.acc;
+      if (P.alt && i % 2) { [P.bg, P.ink] = [P.ink, P.bg]; P.acc = P.ink; }
+      const ms = motionsFor(k);
+      P.motion = video ? (ms.includes(keep.motion) && keep.motion !== 'none' ? keep.motion : ms[0]) : 'none';
+      if (video && P.motion !== 'none') {
+        const say = p => busy.textContent = `Encoding slide ${i + 1} of ${list.length}… ${Math.round(p * 100)}%`; say(0);
+        render(0, pg, P.scale); /* size the canvas before the encoder reads it */
+        files.push({ name: base + '.mp4', blob: await recordMP4(cv, x => render(x, pg, P.scale), P.loop, 30, say) });
+      } else {
+        render(0, pg, P.scale);
+        files.push({ name: base + '.png', blob: await canvasBlob(cv) });
+      }
+    }
+  } catch (e) { toast(e.message); files.length = 0; }
+  Object.assign(P, keep); exporting = false; playing = was; if (busy) busy.remove(); render(staticT());
+  if (!files.length) return;
+  download(await zip(files), fname('zip', video ? '-carousel-video' : '-carousel'));
+  const nv = files.filter(f => f.name.endsWith('.mp4')).length;
+  toast(video ? `${nv} videos, ${files.length - nv} stills saved` : `${files.length} slides saved`);
 }
 
 /* ---------- all posts at once ---------- */
