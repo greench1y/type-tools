@@ -1,13 +1,13 @@
 /* Kinetic Type — the fourteen patterns of Type Patterns, drawn with the loaded font through HarfBuzz.
    Palettes of a ground and three inks; a variable font runs its axis lanes underneath. Seamless loops, PNG or MP4. */
-import { $, esc, clamp, shell, panel, toast, download, canvasBlob, recordMP4, FORMATS, pick } from '../shared/core.js';
+import { $, esc, clamp, shell, panel, toast, download, canvasBlob, recordMP4, FORMATS, pick, zip } from '../shared/core.js';
 import { PT } from './patterns.js';
 const KEY = 'kinetic.v1';
 
 const DEF = {
   mode: 'p-mandala', v: 5, upper: true, pp: {}, view: 'all', fmt: '4:5', pal: 2, bg: '#FF4D2E', inks: ['#111111', '#F2EFE6', '#FFD400'], cmode: 'cycle', seed: 1,
   text: '', split: 'word', caption: '', labels: 'neutral', frame: false, motion: 'play', loop: 6, outline: false,
-  lanes: {}, scale: 1, shut: ['Text', 'Format & Export'],
+  lanes: {}, scale: 1, slides: null, alt: false, shut: ['Text', 'Format & Export'],
 };
 const SV = JSON.parse(localStorage.getItem(KEY) || '{}');
 let P = Object.assign(structuredClone(DEF), SV);
@@ -278,6 +278,15 @@ function buildPanel() {
   ui.note(g, `${fw * P.scale} × ${fh * P.scale} px${P.motion !== 'none' ? `, ${+loopSec().toFixed(2)} s loop` : ''}`);
   ui.button(g, 'Save PNG', exportPNG, 'pri');
   if (P.motion !== 'none') ui.button(g, 'Save MP4', exportMP4);
+  /* carousel: the ticked patterns, each with its own settings, today's colours and format (as in Specimen Posts) */
+  g.insertAdjacentHTML('beforeend', '<label style="display:block;margin:16px 0 6px;font-weight:600">Carousel</label>');
+  g.insertAdjacentHTML('beforeend', `<ul class="slides">${ORDER.map(k => `<li><input type="checkbox" id="sl-${k}" data-k="${k}"${slides().includes(k) ? ' checked' : ''}><span><label for="sl-${k}">${esc(MODES[k].name)}</label></span></li>`).join('')}</ul>`);
+  g.querySelectorAll('.slides input').forEach(el => el.onchange = () => { setSlide(el.dataset.k, el.checked); if (P.view === 'all') { $('#all').dataset.keys = ''; drawAll(); } });
+  ui.check(g, 'Swap ground and ink on every other slide', () => P.alt, v => P.alt = v);
+  ui.note(g, 'Each slide is a pattern with its own settings, in today’s colours and format. Tick slides here or on the cards in All posts.');
+  ui.button(g, 'Save carousel (ZIP)', () => exportCarousel(false));
+  ui.button(g, 'Save carousel as video (ZIP)', () => exportCarousel(true));
+  ui.note(g, P.motion === 'none' ? 'Static: video slides need Play in Motion.' : `Video: one ${+loopSec().toFixed(2)} s MP4 loop per slide.`);
   $('#transport').hidden = P.motion === 'none' || P.view === 'all';
   const mp = $('#bMP4'); if (mp) { mp.disabled = P.motion === 'none'; mp.title = P.motion === 'none' ? 'Static: pick Play for video' : 'Video, one loop'; }
 }
@@ -390,6 +399,37 @@ async function exportMP4() {
   busy.remove(); playing = was; render(t);
 }
 
+const slides = () => (Array.isArray(P.slides) ? P.slides : ORDER).filter(k => MODES[k]);
+const setSlide = (k, on) => { const cur = slides(); P.slides = on ? ORDER.filter(x => x === k || cur.includes(x)) : cur.filter(x => x !== k); save(); };
+async function exportCarousel(video) {
+  const list = slides();
+  if (!list.length) return toast('Tick at least one slide.');
+  if (video && P.motion === 'none') return toast('Static: pick Play in Motion for video.');
+  const keep = { mode: P.mode, bg: P.bg, inks: [...P.inks] }, files = [], was = playing;
+  const busy = document.createElement('div'); busy.className = 'busy'; busy.textContent = 'Saving…'; document.body.appendChild(busy);
+  playing = false;
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i], base = `${String(i + 1).padStart(2, '0')}-${k.replace(/^p-/, '')}`;
+      P.mode = k; P.bg = keep.bg; P.inks = [...keep.inks];
+      if (P.alt && i % 2) [P.bg, P.inks[0]] = [P.inks[0], P.bg];
+      if (video) {
+        const say = q => busy.textContent = `Encoding slide ${i + 1} of ${list.length}… ${Math.round(q * 100)}%`; say(0);
+        render(0, P.scale); /* size the canvas before the encoder reads it */
+        files.push({ name: base + '.mp4', blob: await recordMP4(cv, x => render(x, P.scale), loopSec(), 30, say) });
+      } else {
+        busy.textContent = `Slide ${i + 1} of ${list.length}…`;
+        render(t, P.scale, P.motion === 'none');
+        files.push({ name: base + '.png', blob: await canvasBlob(cv) });
+      }
+    }
+  } catch (e) { toast(e.message); files.length = 0; }
+  Object.assign(P, keep); busy.remove(); playing = was; render(t);
+  if (!files.length) return;
+  download(await zip(files), `${(F.family || 'font').replace(/[^\w-]+/g, '-').toLowerCase()}-kinetic-carousel${video ? '-video' : ''}-${FORMATS[P.fmt].join('x')}.zip`);
+  toast(`${files.length} ${video ? 'videos' : 'slides'} saved`);
+}
+
 /* ---------- all posts: every mode; cards stand still, the card under the pointer plays ---------- */
 const cards = () => ORDER.map(k => [k, MODES[k].name, { mode: k }]);
 function setView(v) {
@@ -406,7 +446,7 @@ function drawAll(sec = null, only = null) {
   const host = $('#all'), list = cards(), keys = list.map(c => c[1]).join() + P.fmt;
   if (host.dataset.keys !== keys) {
     host.dataset.keys = keys; only = null; sec = null;
-    host.innerHTML = list.map(([k, n]) => `<figure class="card" data-k="${k}"><button class="thumb" aria-label="${esc(n)}"><canvas></canvas></button><figcaption><span>${esc(n)}</span></figcaption></figure>`).join('');
+    host.innerHTML = list.map(([k, n]) => `<figure class="card" data-k="${k}"><button class="thumb" aria-label="${esc(n)}"><canvas></canvas></button><figcaption><span>${esc(n)}</span><label><input type="checkbox" data-sl="${k}"${slides().includes(k) ? ' checked' : ''}> In carousel</label></figcaption></figure>`).join('');
   }
   const [fw, fh] = FORMATS[P.fmt], tw = 480, th = Math.round(tw * fh / fw);
   const keep = Object.fromEntries(Object.keys(DEF).map(k => [k, P[k]])), keepT = t;
@@ -424,7 +464,7 @@ function drawAll(sec = null, only = null) {
   t = keepT;
 }
 const pickCard = k => { const c = cards().find(x => x[0] === k); if (!c) return; Object.assign(P, c[2]); save(); buildPanel(); };
-$('#all').addEventListener('click', e => { const card = e.target.closest('.card'); if (card) { pickCard(card.dataset.k); hot = null; drawAll(); hot = card.dataset.k; } });
+$('#all').addEventListener('click', e => { const sl = e.target.closest('[data-sl]'); if (sl) { setSlide(sl.dataset.sl, sl.checked); buildPanel(); return; } if (e.target.closest('figcaption label')) return; const card = e.target.closest('.card'); if (card) { pickCard(card.dataset.k); hot = null; drawAll(); hot = card.dataset.k; } });
 $('#all').addEventListener('pointerover', e => { const card = e.target.closest('.card'); const k = card ? card.dataset.k : null; if (k === hot) return; const was = hot; hot = k; if (was) drawAll(null, was); if (k) t0 = performance.now(); });
 $('#all').addEventListener('pointerleave', () => { const was = hot; hot = null; if (was) drawAll(null, was); });
 $('#all').addEventListener('dblclick', e => { const card = e.target.closest('.card'); if (card) { pickCard(card.dataset.k); setView('one'); } });
