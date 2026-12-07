@@ -541,7 +541,10 @@ function render(tt = t, scale = 1, isStill = false) {
 
 /* ---------- loop ---------- */
 let t0 = performance.now(), lastAll = 0, allSig = '';
+/* while a video or carousel is saved, the All posts cards must not redraw: they would shrink the canvas the encoder reads */
+let exporting = false;
 function frame(now) {
+  if (exporting) { requestAnimationFrame(frame); return; }
   /* All posts stand still; only the card under the pointer plays */
   /* any change of the settings (Random, dice, lanes, the panel) redraws the still cards */
   if (F && isVar() && P.view === 'all') { const sig = JSON.stringify(P); if (sig !== allSig) { allSig = sig; drawAll(); } }
@@ -756,13 +759,13 @@ async function exportPNG() {
 }
 async function exportMP4() {
   const busy = document.createElement('div'); busy.className = 'busy'; busy.textContent = 'Encoding video…'; document.body.appendChild(busy);
-  const was = playing; playing = false;
+  const was = playing; playing = false; exporting = true;
   try {
     render(0, P.scale); /* size the canvas before the encoder reads it */
     const blob = await recordMP4(cv, x => render(x, P.scale), loopSec(), 30, p => busy.textContent = `Encoding video… ${Math.round(p * 100)}%`);
     download(blob, fname('mp4'));
   } catch (e) { toast(e.message); }
-  busy.remove(); playing = was; render(t);
+  busy.remove(); exporting = false; playing = was; render(t);
 }
 
 const slides = () => { const ks = cards().map(c => c[0]); return Array.isArray(P.slides) ? P.slides.filter(k => ks.includes(k)) : ks; };
@@ -772,7 +775,7 @@ async function exportCarousel(video) {
   if (!list.length) return toast('Tick at least one slide.');
   const keep = Object.fromEntries(Object.keys(DEF).map(k => [k, structuredClone(P[k])])), files = [], was = playing;
   const busy = document.createElement('div'); busy.className = 'busy'; busy.textContent = 'Saving…'; document.body.appendChild(busy);
-  playing = false;
+  playing = false; exporting = true;
   try {
     for (let i = 0; i < list.length; i++) {
       const [k, , o] = list[i], base = `${String(i + 1).padStart(2, '0')}-${k}`;
@@ -790,7 +793,7 @@ async function exportCarousel(video) {
       }
     }
   } catch (e) { toast(e.message); files.length = 0; }
-  Object.assign(P, keep); busy.remove(); playing = was; render(t);
+  Object.assign(P, keep); busy.remove(); exporting = false; playing = was; render(t);
   if (!files.length) return;
   download(await zip(files), `${(F.family || 'font').replace(/[^\w-]+/g, '-').toLowerCase()}-axis-motion-carousel${video ? '-video' : ''}-${FORMATS[P.fmt].join('x')}.zip`);
   const nv = files.filter(f => f.name.endsWith('.mp4')).length;
@@ -825,6 +828,7 @@ function setView(v) {
 const CARD_T = .3;
 let hot = null;
 function drawAll(sec = null, only = null) {
+  if (exporting) return;
   if (!F || !isVar()) return;
   const host = $('#all'), list = cards(), keys = list.map(c => c[0]).join() + P.fmt;
   if (host.dataset.keys !== keys) {

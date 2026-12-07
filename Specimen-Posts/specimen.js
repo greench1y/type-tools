@@ -786,9 +786,11 @@ let allQ = 0, hot = null;
 const cardT = () => P.motion === 'toggle' ? .75 : P.motion === 'build' ? .9 : .3;
 /* live: draw now (else on the next frame, replacing a pending redraw); only: one card; rest: at its still moment */
 function drawAll(live = false, only = null, rest = false) {
+  /* while a file is saved the cards must not redraw: they would shrink the canvas the encoder reads */
+  if (exporting) return;
   if (!live) cancelAnimationFrame(allQ);
   const go = () => {
-    if (!F) return;
+    if (!F || exporting) return;
     const host = $('#all'), ok = postsOk(), slides = P.slides.filter(k => ok.includes(k));
     if (host.dataset.keys !== ok.join() + P.fmt) {
       host.dataset.keys = ok.join() + P.fmt;
