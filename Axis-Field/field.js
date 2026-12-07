@@ -1,13 +1,13 @@
 /* Axis Field — a variable font as a pattern. The word (or one letter) runs end to end in rows past the edges of the post;
    every glyph runs the axis lanes with a phase taken from where it sits (a wave, a ripple, a checker, noise…),
    and takes its own advance, so the rows flow as the shapes change. PNG or MP4 loop. */
-import { $, esc, clamp, shell, panel, toast, download, canvasBlob, recordMP4, FORMATS, pick } from '../shared/core.js';
+import { $, esc, clamp, shell, panel, toast, download, canvasBlob, recordMP4, FORMATS, pick, zip } from '../shared/core.js';
 const KEY = 'axisfield.v1';
 
 const DEF = {
   pattern: 'wave', view: 'one', fmt: '4:5', pal: 0, bg: '#2433E8', ink: '#F1EFE8', text: '', caption: '', labels: 'neutral', frame: true,
   motion: 'axes', loop: 4, unit: 'word', by: 'letter', axpat: {}, arms: 2, streaks: 14, mtext: '', soft: .3, rows: 14, lead: 1.08, stagger: .37, space: false, edge: 'bleed', waves: 1, angle: 0, origin: 'center', dir: 'across', bands: 4, offset: 0, reverse: false,
-  style: 'fill', size: 1, seed: 1, lanes: {}, scale: 1, shut: ['Text', 'Color', 'Format & Export'],
+  style: 'fill', size: 1, seed: 1, lanes: {}, scale: 1, slides: null, alt: false, shut: ['Text', 'Color', 'Format & Export'],
 };
 let P = Object.assign(structuredClone(DEF), JSON.parse(localStorage.getItem(KEY) || '{}'));
 if (!FORMATS[P.fmt]) P.fmt = '4:5';
@@ -366,6 +366,16 @@ function buildPanel() {
   ui.note(g, `${fw * P.scale} × ${fh * P.scale} px${P.motion !== 'none' ? `, ${+loopSec().toFixed(2)} s loop` : ''}`);
   ui.button(g, 'Save PNG', exportPNG, 'pri');
   if (P.motion !== 'none') ui.button(g, 'Save MP4', exportMP4);
+  /* carousel: the ticked posts (the cards of All posts), each with its own options, today's colours and format */
+  { const cs = cards();
+    g.insertAdjacentHTML('beforeend', '<label style="display:block;margin:16px 0 6px;font-weight:600">Carousel</label>');
+    g.insertAdjacentHTML('beforeend', `<ul class="slides">${cs.map(([k, n]) => `<li><input type="checkbox" id="sl-${k}" data-k="${k}"${slides().includes(k) ? ' checked' : ''}><span><label for="sl-${k}">${esc(n)}</label></span></li>`).join('')}</ul>`);
+    g.querySelectorAll('.slides input').forEach(el => el.onchange = () => { setSlide(el.dataset.k, el.checked); if (P.view === 'all') { $('#all').dataset.keys = ''; drawAll(); } }); }
+  ui.check(g, 'Swap ground and ink on every other slide', () => P.alt, v => P.alt = v);
+  ui.note(g, 'Each slide is a card of All posts with its own options, in today’s colours and format. Tick slides here or on the cards.');
+  ui.button(g, 'Save carousel (ZIP)', () => exportCarousel(false));
+  ui.button(g, 'Save carousel as video (ZIP)', () => exportCarousel(true));
+  ui.note(g, 'Video: one MP4 loop per slide; a slide that cannot move stays PNG.');
   $('#transport').hidden = P.motion === 'none' || P.view === 'all';
   const mp = $('#bMP4'); if (mp) { mp.disabled = P.motion === 'none'; mp.title = P.motion === 'none' ? 'Static: pick a motion for video' : 'Video, one loop'; }
 }
@@ -470,6 +480,38 @@ async function exportMP4() {
   busy.remove(); playing = was; render(t);
 }
 
+const slides = () => { const ks = cards().map(c => c[0]); return Array.isArray(P.slides) ? P.slides.filter(k => ks.includes(k)) : ks; };
+const setSlide = (k, on) => { const ks = cards().map(c => c[0]), cur = slides(); P.slides = on ? ks.filter(x => x === k || cur.includes(x)) : cur.filter(x => x !== k); save(); };
+async function exportCarousel(video) {
+  const cs = cards(), list = slides().map(k => cs.find(c => c[0] === k)).filter(Boolean);
+  if (!list.length) return toast('Tick at least one slide.');
+  const keep = Object.fromEntries(Object.keys(DEF).map(k => [k, structuredClone(P[k])])), files = [], was = playing;
+  const busy = document.createElement('div'); busy.className = 'busy'; busy.textContent = 'Saving…'; document.body.appendChild(busy);
+  playing = false;
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const [k, , o] = list[i], base = `${String(i + 1).padStart(2, '0')}-${k}`;
+      Object.assign(P, structuredClone(keep), o);
+      ensureLane();
+      if (P.alt && i % 2) [P.bg, P.ink] = [P.ink, P.bg];
+      if (video && P.motion !== 'none') {
+        const say = q => busy.textContent = `Encoding slide ${i + 1} of ${list.length}… ${Math.round(q * 100)}%`; say(0);
+        render(0, P.scale); /* size the canvas before the encoder reads it */
+        files.push({ name: base + '.mp4', blob: await recordMP4(cv, x => render(x, P.scale), loopSec(), 30, say) });
+      } else {
+        busy.textContent = `Slide ${i + 1} of ${list.length}…`;
+        render(P.motion === 'none' ? 0 : CARD_T, P.scale);
+        files.push({ name: base + '.png', blob: await canvasBlob(cv) });
+      }
+    }
+  } catch (e) { toast(e.message); files.length = 0; }
+  Object.assign(P, keep); busy.remove(); playing = was; render(t);
+  if (!files.length) return;
+  download(await zip(files), `${(F.family || 'font').replace(/[^\w-]+/g, '-').toLowerCase()}-axis-field-carousel${video ? '-video' : ''}-${FORMATS[P.fmt].join('x')}.zip`);
+  const nv = files.filter(f => f.name.endsWith('.mp4')).length;
+  toast(video ? `${nv} videos, ${files.length - nv} stills saved` : `${files.length} slides saved`);
+}
+
 /* ---------- all posts: every pattern on one clock ---------- */
 function cards() {
   return [
@@ -498,7 +540,7 @@ function drawAll(sec = null, only = null) {
   if (host.dataset.keys !== keys) {
     host.dataset.keys = keys;
     only = null; sec = null; /* new cards are blank: draw them all, at their still */
-    host.innerHTML = list.map(([k, n]) => `<figure class="card" data-k="${k}"><button class="thumb" aria-label="${esc(n)}"><canvas></canvas></button><figcaption><span>${esc(n)}</span></figcaption></figure>`).join('');
+    host.innerHTML = list.map(([k, n]) => `<figure class="card" data-k="${k}"><button class="thumb" aria-label="${esc(n)}"><canvas></canvas></button><figcaption><span>${esc(n)}</span><label><input type="checkbox" data-sl="${k}"${slides().includes(k) ? ' checked' : ''}> In carousel</label></figcaption></figure>`).join('');
   }
   const [fw, fh] = FORMATS[P.fmt], tw = 480, th = Math.round(tw * fh / fw);
   const keep = Object.fromEntries(Object.keys(DEF).map(k => [k, P[k]])), keepT = t;
@@ -516,7 +558,7 @@ function drawAll(sec = null, only = null) {
   t = keepT;
 }
 const pickCard = k => { const c = cards().find(x => x[0] === k); if (!c) return; Object.assign(P, c[2]); ensureLane(); save(); buildPanel(); };
-$('#all').addEventListener('click', e => { const card = e.target.closest('.card'); if (card) { pickCard(card.dataset.k); hot = null; drawAll(); hot = card.dataset.k; } });
+$('#all').addEventListener('click', e => { const sl = e.target.closest('[data-sl]'); if (sl) { setSlide(sl.dataset.sl, sl.checked); buildPanel(); return; } if (e.target.closest('figcaption label')) return; const card = e.target.closest('.card'); if (card) { pickCard(card.dataset.k); hot = null; drawAll(); hot = card.dataset.k; } });
 /* hover plays a card from the start of its loop; leaving puts it back to its still */
 $('#all').addEventListener('pointerover', e => { const card = e.target.closest('.card'); const k = card ? card.dataset.k : null; if (k === hot) return; const was = hot; hot = k; if (was) drawAll(null, was); if (k) t0 = performance.now() - CARD_T * loopSec() * 1000; });
 $('#all').addEventListener('pointerleave', () => { const was = hot; hot = null; if (was) drawAll(null, was); });
