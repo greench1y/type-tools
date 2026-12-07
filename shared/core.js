@@ -15,7 +15,7 @@ export const TOOLS = [
   { id: 'specimen', name: 'Specimen Posts', url: '../Specimen-Posts/index.html', ready: true },
   { id: 'motion', name: 'Axis Motion', url: '../Axis-Motion/index.html', ready: true },
   { id: 'field', name: 'Axis Field', url: '../Axis-Field/index.html', ready: true },
-  { id: 'kinetic', name: 'Kinetic Type', url: '../Kinetic-Type/index.html', ready: false },
+  { id: 'kinetic', name: 'Kinetic Type', url: '../Kinetic-Type/index.html', ready: true },
 ];
 
 /* ---------- font library (shared with Font Bench) ---------- */
