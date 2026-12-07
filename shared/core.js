@@ -13,7 +13,7 @@ export const TAU = Math.PI * 2;
 export const TOOLS = [
   { id: 'bench', name: 'Font Bench', url: '../Font-Bench/index.html', ready: true },
   { id: 'specimen', name: 'Specimen Posts', url: '../Specimen-Posts/index.html', ready: true },
-  { id: 'motion', name: 'Axis Motion', url: '../Axis-Motion/index.html', ready: false },
+  { id: 'motion', name: 'Axis Motion', url: '../Axis-Motion/index.html', ready: true },
   { id: 'field', name: 'Axis Field', url: '../Axis-Field/index.html', ready: false },
   { id: 'kinetic', name: 'Kinetic Type', url: '../Kinetic-Type/index.html', ready: false },
 ];
@@ -45,6 +45,11 @@ export class TFont {
     this.axesKey = ''; this.shapes = new Map(); this.paths = new Map();
     this.axes = Object.fromEntries(meta.axes.map(a => [a.tag, a.def]));
     this.setAxes(this.axes);
+    /* cap and x height: from OS/2 when the font fills them in, else measured on H and x (some fonts write 0 or -1 there) */
+    const top = c => { const g = meta.gidOf(c), e = g && this.hb.glyphExtents(g); return e && e.height ? e.yBearing : 0; };
+    const mm = meta.metrics;
+    this.capH = mm.capHeight > 0 ? mm.capHeight : top('H') || mm.asc * .7;
+    this.xH = mm.xHeight > 0 ? mm.xHeight : top('x') || mm.asc * .5;
   }
   get family() { return this.meta.family; }
   get css() { return `"TK-${this.id}"`; }
@@ -124,7 +129,7 @@ export class TFont {
     const wid = Math.max(...lines.map(l => this.width(l, 100, o) / 100), 1e-6);
     return Math.min(max, w / wid, h / (lines.length * lead));
   }
-  get m() { const m = this.meta.metrics; return { asc: m.asc / this.upm, desc: m.desc / this.upm, cap: (m.capHeight || m.asc * .7) / this.upm, x: (m.xHeight || m.asc * .5) / this.upm }; }
+  get m() { const m = this.meta.metrics; return { asc: m.asc / this.upm, desc: m.desc / this.upm, cap: this.capH / this.upm, x: this.xH / this.upm }; }
   has(s) { return this.meta.has(s); }
 }
 
@@ -245,9 +250,13 @@ export function shell({ tool, onFont, buttons = [] }) {
     const all = await lib.all();
     for (const r of all) if (r.family == null) { try { Object.assign(r, await FontFile.faceInfo(r.data, r.index || 0)); await lib.put(r); } catch (e) { r.family = r.name; } }
     entries = all.map(({ data, ...meta }) => meta);
-    const q = new URLSearchParams(location.search);
+    const q = new URLSearchParams(location.search), url0 = q.get('font');
     if (q.get('font')) {
-      const url = q.get('font'), file = decodeURIComponent(url.split('/').pop().split('?')[0]);
+      /* a ?font= link opens that font once; the link is then dropped from the address, so a reload keeps the font the user last opened */
+      q.delete('font'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+    }
+    if (url0) {
+      const url = url0, file = decodeURIComponent(url.split('/').pop().split('?')[0]);
       const have = entries.find(r => r.file === file);
       if (have) return S.use(have.id);
       try { const r = await fetch(url); if (!r.ok) throw new Error(r.status); const id = await S.add(await r.arrayBuffer(), file); if (id) return S.use(id); } catch (e) { toast('Could not load the font from the link.'); }

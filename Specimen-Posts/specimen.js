@@ -98,6 +98,8 @@ function diaList() {
   return out.sort((a, b) => a.normalize('NFD')[0].localeCompare(b.normalize('NFD')[0]) || a.codePointAt(0) - b.codePointAt(0));
 }
 const langsOk = () => D.LANGS.filter(([, , s]) => D.langChars(s).every(c => F.has(c)));
+/* the Title, or the family name when the font lacks any of its characters (never a row of empty boxes) */
+const titleText = () => { const t = P.title.trim(); return t && F.has(t.replace(/\s/g, '')) ? t : F.family; };
 const pangram = () => { for (const [n] of langsOk()) if (D.PANGRAMS[n] && F.has(D.PANGRAMS[n])) return D.PANGRAMS[n]; return 'Hamburgefonstiv'; };
 const sampleText = () => (P.sample.trim() && F.has(P.sample.replace(/\s/g, ''))) ? P.sample.trim() : pangram();
 const figRows = () => {
@@ -112,7 +114,7 @@ const rgba = (hex, a) => { let h = hex.replace('#', ''); if (h.length === 3) h =
 let LS = 24; /* label size */
 function label(s, x, y, align = 'left', col = P.ink, size = LS, weight = 500) {
   if (!s) return 0;
-  if (P.labels === 'font') { ctx.fillStyle = col; return F.draw(ctx, s, x, y, size * 1.05, { align }); }
+  if (P.labels === 'font' && F.has(String(s).replace(/\s/g, ''))) { /* a label with a character the font lacks is set in Inter instead */ ctx.fillStyle = col; return F.draw(ctx, s, x, y, size * 1.05, { align }); }
   ctx.font = `${weight} ${size}px Inter, system-ui, sans-serif`; ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
   ctx.fillText(s, x, y); return ctx.measureText(s).width;
 }
@@ -251,7 +253,7 @@ const maxAdv = chars => Math.max(...chars.map(c => F.width(c, 1)));
 /* ---------- posts ---------- */
 const POSTS = {
   cover: { name: 'Cover', motions: ['build', 'none'], draw: A => {
-    const name = P.title.trim() || F.family, words = name.split(/\s+/);
+    const name = titleText(), words = name.split(/\s+/);
     let best = null;
     for (let n = 1; n <= Math.min(3, words.length); n++) {
       const per = Math.ceil(words.length / n), lines = []; for (let i = 0; i < words.length; i += per) lines.push(words.slice(i, i + per).join(' '));
@@ -305,7 +307,7 @@ const POSTS = {
     const m = F.m, adv = F.width(c, 1), u = F.upm, mm = F.meta.metrics;
     const s = Math.min(A.h * .78 / (Math.max(m.asc, m.cap) - m.desc), A.w * .7 / Math.max(.3, adv));
     const base = A.y + A.h * .5 + ((Math.max(m.asc, m.cap) + m.desc) / 2) * s;
-    const lines = [['Ascender', mm.asc], ['Cap height', mm.capHeight], ['x-height', mm.xHeight], ['Baseline', 0], ['Descender', mm.desc]].filter(l => l[1] != null);
+    const lines = [['Ascender', mm.asc], ['Cap height', F.capH], ['x-height', F.xH], ['Baseline', 0], ['Descender', mm.desc]].filter(l => l[1] != null);
     ctx.lineWidth = Math.max(1, W / 900);
     for (const [k, v] of lines) {
       const y = Math.round(base - v / u * s) + .5;
@@ -428,7 +430,7 @@ const POSTS = {
   } },
   /* ---------- variable posts: the axes are the subject ---------- */
   vword: { name: 'Axis', ok: isVar, motions: ['axes', 'none'], draw: A => {
-    const word = P.title.trim() || F.family, mv = movingLanes().slice(0, 3), cur = F.cur || fromAxes();
+    const word = titleText(), mv = movingLanes().slice(0, 3), cur = F.cur || fromAxes();
     const nh = mv.length ? Math.min(A.h * .12, A.h * .36 / mv.length) : 0, top = { x: A.x, y: A.y, w: A.w, h: A.h - nh * mv.length - (mv.length ? LS * 2 : 0) };
     let s = F.fit([word], A.w, top.h * .9);
     if (P.bleed) s *= 1.18;
@@ -460,7 +462,7 @@ const POSTS = {
     label('To  ' + desc(a1), A.x, A.y + A.h, 'left', P.ink, LS * .85);
   } },
   vrows: { name: 'Wave', ok: isVar, motions: ['axes', 'none'], draw: A => {
-    const word = P.title.trim() || F.family, n = clamp(P.rows | 0, 3, 16), rh = A.h / n, m = F.m;
+    const word = titleText(), n = clamp(P.rows | 0, 3, 16), rh = A.h / n, m = F.m;
     const s = Math.min(F.fit([word], A.w, rh * .95), rh * .95 / Math.max(.5, m.cap + .02));
     const tt = still ? 0 : t;
     for (let i = 0; i < n; i++) {
@@ -470,7 +472,7 @@ const POSTS = {
   } },
   styles: { name: 'Styles', ok: () => faces().length > 1, motions: ['build', 'cycle', 'none'], draw: A => {
     let fs = faces();
-    const word = P.title.trim() || F.family;
+    const word = titleText();
     const ci = cycleIx(fs.length);
     const draw = (f, text, x, y, s, o = {}) => { ctx.fillStyle = P.ink; f.font.draw(ctx, text, x, y, s, { ...o, axes: f.axes || undefined }); f.font.setAxes(null); };
     const fit = (f, l, w, h) => { const v = f.font.fit([l], w, h, { axes: f.axes || undefined }); f.font.setAxes(null); return v; };
@@ -689,19 +691,20 @@ function randPost() {
   if (P.post === 'feature') { const l = featList(); if (l.length) P.feature = pick(l).tag; }
   P.diaCase = pick(['lower', 'upper', 'both']); P.langMode = pick(['names', 'pangrams']); P.textMode = pick(['waterfall', 'paragraph', 'big']);
   P.lines = Math.random() < .6;
-  if (isVar() && Math.random() < .5) randLanes();
+  if (isVar()) randLanes();
   P.bleed = Math.random() < .35; P.rows = pick([5, 6, 8, 10, 12]);
 }
 function randColor() { setPal(Math.floor(Math.random() * PAIRS.length)); }
-/* one to three axes moving, full or partial ranges, mixed speeds */
+/* every visible axis moving over its whole range, at 1× or 2× (3× is left for the user to set by hand) */
 function randLanes() {
-  const ax = visAxes(), n = Math.min(ax.length, pick([1, 1, 2, 2, 3])), on = [...ax].sort(() => Math.random() - .5).slice(0, n);
+  const on = visAxes();
   const L = {};
   for (const a of F.meta.axes) {
-    const r = a.max - a.min, mv = on.includes(a);
-    let f = a.min + r * (Math.random() < .5 ? 0 : Math.random() * .4), to = a.max - r * (Math.random() < .5 ? 0 : Math.random() * .4);
+    const mv = on.includes(a);
+    /* a moving axis always runs its whole range, so the post shows everything the font can do */
+    let f = a.min, to = a.max;
     if (Math.random() < .5) [f, to] = [to, f];
-    L[a.tag] = mv ? { from: f, to, speed: pick([1, 1, 2, 3]) } : { from: a.def, to: a.def, speed: 0 };
+    L[a.tag] = mv ? { from: f, to, speed: pick([1, 2]) } : { from: a.def, to: a.def, speed: 0 };
   }
   P.lanes = P.lanes || {}; P.lanes[F.id] = L;
 }

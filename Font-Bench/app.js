@@ -507,8 +507,11 @@ addEventListener('keydown', e => {
     /* ?font=<url> opens a font from a link (kept in the bench once), ?tool=<id> picks the tool */
     const q = new URLSearchParams(location.search);
     if (q.get('tool') && TOOLS.some(t => t.id === q.get('tool'))) { S.tool = q.get('tool'); renderTabs(); renderPanel(); }
-    if (q.get('font')) {
-      const url = q.get('font'), file = decodeURIComponent(url.split('/').pop().split('?')[0]);
+    const url0 = q.get('font');
+    /* the link opens its font once, then leaves the address, so a reload keeps the font opened last */
+    if (url0) { q.delete('font'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+    if (url0) {
+      const url = url0, file = decodeURIComponent(url.split('/').pop().split('?')[0]);
       const have = lib.find(r => r.file === file);
       if (have) return useFont(have.id);
       try { const r = await fetch(url); if (!r.ok) throw new Error(r.status); const id = await addBuffer(await r.arrayBuffer(), file); if (id) return useFont(id); }
