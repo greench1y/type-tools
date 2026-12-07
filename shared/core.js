@@ -14,7 +14,7 @@ export const TOOLS = [
   { id: 'bench', name: 'Font Bench', url: '../Font-Bench/index.html', ready: true },
   { id: 'specimen', name: 'Specimen Posts', url: '../Specimen-Posts/index.html', ready: true },
   { id: 'motion', name: 'Axis Motion', url: '../Axis-Motion/index.html', ready: true },
-  { id: 'field', name: 'Axis Field', url: '../Axis-Field/index.html', ready: false },
+  { id: 'field', name: 'Axis Field', url: '../Axis-Field/index.html', ready: true },
   { id: 'kinetic', name: 'Kinetic Type', url: '../Kinetic-Type/index.html', ready: false },
 ];
 

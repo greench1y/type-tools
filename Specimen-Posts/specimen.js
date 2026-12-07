@@ -548,7 +548,8 @@ function render(tt = t, pg = null, scale = 1, only = null, isStill = false) {
 /* ---------- loop ---------- */
 let t0 = performance.now(), lastAll = 0;
 function frame(now) {
-  if (F && P.motion !== 'none' && playing && P.view === 'all' && now - lastAll > 66) { lastAll = now; t = ((now - t0) / 1000 / P.loop) % 1; drawAll(true); }
+  /* All posts stand still; only the card under the pointer plays */
+  if (F && P.motion !== 'none' && playing && P.view === 'all' && hot && now - lastAll > 33) { lastAll = now; t = ((now - t0) / 1000 / P.loop) % 1; drawAll(true, hot); }
   if (F && P.motion !== 'none' && playing && P.view !== 'all') {
     t = ((now - t0) / 1000 / P.loop) % 1;
     render(t);
@@ -768,6 +769,7 @@ function setView(v) {
   $('#bView').firstChild.textContent = v === 'all' ? 'One post' : 'All posts';
   $('#all').hidden = v !== 'all'; document.querySelector('.view').hidden = v === 'all';
   $('#transport').hidden = v === 'all' || P.motion === 'none';
+  hot = null;
   if (v === 'all') drawAll(); else { t0 = performance.now(); render(staticT()); }
 }
 /* ← → step through the posts, in both views */
@@ -779,9 +781,12 @@ function stepPost(d) {
   $('#transport').hidden = P.view === 'all' || P.motion === 'none';
   if (P.view === 'all') { drawAll(); const c = document.querySelector(`.card[data-k="${P.post}"]`); c && c.scrollIntoView({ block: 'nearest' }); } else render(staticT());
 }
-let allQ = 0;
-function drawAll(live = false) {
-  cancelAnimationFrame(allQ);
+let allQ = 0, hot = null;
+/* the moment a still card shows: built (Build), on (Off / on), a third into the loop for the rest */
+const cardT = () => P.motion === 'toggle' ? .75 : P.motion === 'build' ? .9 : .3;
+/* live: draw now (else on the next frame, replacing a pending redraw); only: one card; rest: at its still moment */
+function drawAll(live = false, only = null, rest = false) {
+  if (!live) cancelAnimationFrame(allQ);
   const go = () => {
     if (!F) return;
     const host = $('#all'), ok = postsOk(), slides = P.slides.filter(k => ok.includes(k));
@@ -792,12 +797,13 @@ function drawAll(live = false) {
     const keepT = t;
     host.querySelectorAll('.card').forEach(card => {
       const k = card.dataset.k, i = slides.indexOf(k);
+      if (only && k !== only) return;
       const c = card.querySelector('canvas'), [fw, fh] = FORMATS[P.fmt], tw = 480, th = Math.round(tw * fh / fw);
       const anim = motionsFor(k).includes(P.motion) && P.motion !== 'none';
       if (live && !anim && c.width === tw && c.height === th) return;
       /* the carousel's every other slide in inverse, as it will be saved */
       const inv = P.alt && i % 2 === 1; if (inv) { [P.bg, P.ink] = [P.ink, P.bg]; P.acc = P.ink; }
-      render(anim ? t : .9, i >= 0 ? `${String(i + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}` : '', tw / fw, k, !anim);
+      render(anim ? (live && !rest ? t : cardT()) : .9, i >= 0 ? `${String(i + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}` : '', tw / fw, k, !anim);
       if (inv) { [P.bg, P.ink] = [P.ink, P.bg]; P.acc = P.ink; }
       if (c.width !== tw || c.height !== th) { c.width = tw; c.height = th; }
       c.getContext('2d').drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, tw, th);
@@ -808,6 +814,9 @@ function drawAll(live = false) {
   };
   if (live) go(); else allQ = requestAnimationFrame(go);
 }
+/* hover plays a card from its still moment on; leaving puts it back */
+$('#all').addEventListener('pointerover', e => { const card = e.target.closest('.card'); const k = card ? card.dataset.k : null; if (k === hot) return; const was = hot; hot = k; if (was) drawAll(true, was, true); if (k) t0 = performance.now() - cardT() * P.loop * 1000; });
+$('#all').addEventListener('pointerleave', () => { const was = hot; hot = null; if (was) drawAll(true, was, true); });
 $('#all').addEventListener('click', e => {
   const sl = e.target.closest('[data-sl]');
   if (sl) { const ok = postsOk(), k = sl.dataset.sl; P.slides = sl.checked ? [...new Set([...P.slides, k])].sort((a, b) => ok.indexOf(a) - ok.indexOf(b)) : P.slides.filter(x => x !== k); save(); buildPanel(); drawAll(); return; }

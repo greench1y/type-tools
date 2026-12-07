@@ -542,7 +542,8 @@ function render(tt = t, scale = 1, isStill = false) {
 /* ---------- loop ---------- */
 let t0 = performance.now(), lastAll = 0;
 function frame(now) {
-  if (F && isVar() && P.view === 'all' && playing && now - lastAll > 66) { lastAll = now; drawAll((now - t0) / 1000); }
+  /* All posts stand still; only the card under the pointer plays */
+  if (F && isVar() && P.view === 'all' && hot && playing && now - lastAll > 33) { lastAll = now; drawAll((now - t0) / 1000, hot); }
   if (F && isVar() && P.view !== 'all' && P.motion !== 'none' && playing) {
     const T = loopSec();
     t = ((now - t0) / 1000 / T) % 1;
@@ -559,7 +560,7 @@ const restart = () => { t0 = performance.now(); playing = true; $('#play').textC
 
 /* ---------- panel ---------- */
 function buildPanel() {
-  const ui = panel($('#panel'), rebuild => { save(); if (rebuild) buildPanel(); $('#transport').hidden = P.motion === 'none'; if (P.view === 'all') { $('#transport').hidden = true; $('#all').dataset.keys = ''; if (!playing) drawAll(0); return; } if (P.motion === 'none' || !playing) render(P.motion === 'none' ? 0 : t); });
+  const ui = panel($('#panel'), rebuild => { save(); if (rebuild) buildPanel(); $('#transport').hidden = P.motion === 'none'; if (P.view === 'all') { $('#transport').hidden = true; $('#all').dataset.keys = ''; drawAll(); return; } if (P.motion === 'none' || !playing) render(P.motion === 'none' ? 0 : t); });
   if (!F || !isVar()) return;
   const grp = ui.group.bind(ui);
   ui.group = (title, o = {}) => {
@@ -773,9 +774,13 @@ function setView(v) {
   $('#all').hidden = v !== 'all'; document.querySelector('.view').hidden = v === 'all';
   $('#transport').hidden = v === 'all' || P.motion === 'none';
   restart();
-  if (v === 'all') drawAll(0); else render(t);
+  hot = null;
+  if (v === 'all') drawAll(); else render(t);
 }
-function drawAll(sec = 0) {
+/* a still card shows its post a third into the loop, where it is well under way */
+const CARD_T = .3;
+let hot = null;
+function drawAll(sec = null, only = null) {
   if (!F || !isVar()) return;
   const host = $('#all'), list = cards(), keys = list.map(c => c[0]).join() + P.fmt;
   if (host.dataset.keys !== keys) {
@@ -786,9 +791,10 @@ function drawAll(sec = 0) {
   const keep = Object.fromEntries(Object.keys(DEF).map(k => [k, P[k]])), keepT = t;
   host.querySelectorAll('.card').forEach(card => {
     const c = list.find(x => x[0] === card.dataset.k); if (!c) return;
+    if (only && c[0] !== only) return;
     Object.assign(P, c[2]);
     const T = loopSec(), on = c[2].mode === keep.mode && c[2].motion === keep.motion && (c[2].stagger == null || (c[2].stagger > 0) === (keep.stagger > 0)) && (c[2].my == null || (c[2].my === 'none') === (keep.my === 'none'));
-    render(((sec / T) % 1 + 1) % 1, tw / fw);
+    render(sec == null ? CARD_T : ((sec / T) % 1 + 1) % 1, tw / fw);
     Object.assign(P, keep);
     const cn = card.querySelector('canvas');
     if (cn.width !== tw || cn.height !== th) { cn.width = tw; cn.height = th; }
@@ -798,7 +804,10 @@ function drawAll(sec = 0) {
   t = keepT;
 }
 const pickCard = k => { const c = cards().find(x => x[0] === k); if (!c) return; Object.assign(P, c[2]); if (MODES[P.mode].lanes) ensureLane(); if (P.my === '') P.my = matrixAxes().Y ? matrixAxes().Y.tag : 'none'; save(); buildPanel(); };
-$('#all').addEventListener('click', e => { const card = e.target.closest('.card'); if (card) { pickCard(card.dataset.k); drawAll((performance.now() - t0) / 1000); } });
+$('#all').addEventListener('click', e => { const card = e.target.closest('.card'); if (card) { pickCard(card.dataset.k); hot = null; drawAll(); hot = card.dataset.k; } });
+/* hover plays a card from its still moment on; leaving puts it back */
+$('#all').addEventListener('pointerover', e => { const card = e.target.closest('.card'); const k = card ? card.dataset.k : null; if (k === hot) return; const was = hot; hot = k; if (was) drawAll(null, was); if (k) { const c = cards().find(x => x[0] === k), keep = { ...P }; if (c) Object.assign(P, c[2]); const T = loopSec(); Object.assign(P, keep); t0 = performance.now() - CARD_T * T * 1000; } });
+$('#all').addEventListener('pointerleave', () => { const was = hot; hot = null; if (was) drawAll(null, was); });
 $('#all').addEventListener('dblclick', e => { const card = e.target.closest('.card'); if (card) { pickCard(card.dataset.k); setView('one'); } });
 
 /* ---------- start ---------- */
@@ -824,7 +833,7 @@ const S = shell({
     if (P.motion === 'none') P.motion = motionsFor(mode())[0]; /* a variable font opens with its axes moving */
     buildPanel(); restart(); $('#all').dataset.keys = '';
     setView(P.view || 'one');
-    document.fonts.load('500 20px Inter').then(() => P.view === 'all' ? drawAll(0) : render(t));
+    document.fonts.load('500 20px Inter').then(() => P.view === 'all' ? drawAll() : render(t));
   },
 });
 document.querySelector('[data-open]').onclick = () => S.open();
