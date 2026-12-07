@@ -838,6 +838,8 @@ function drawAll(sec = null, only = null) {
     const c = list.find(x => x[0] === card.dataset.k); if (!c) return;
     if (only && c[0] !== only) return;
     Object.assign(P, c[2]);
+    /* the carousel's every other slide with ground and ink swapped, as it will be saved */
+    if (P.alt && slides().indexOf(c[0]) % 2 === 1) [P.bg, P.ink] = [P.ink, P.bg];
     const T = loopSec(), on = c[2].mode === keep.mode && c[2].motion === keep.motion && (c[2].stagger == null || (c[2].stagger > 0) === (keep.stagger > 0)) && (c[2].my == null || (c[2].my === 'none') === (keep.my === 'none'));
     render(sec == null ? CARD_T : ((sec / T) % 1 + 1) % 1, tw / fw);
     Object.assign(P, keep);
