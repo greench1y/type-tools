@@ -6,7 +6,7 @@ const KEY = 'axisfield.v1';
 
 const DEF = {
   pattern: 'wave', view: 'one', fmt: '4:5', pal: 0, bg: '#2433E8', ink: '#F1EFE8', text: '', caption: '', labels: 'neutral', frame: true,
-  motion: 'axes', loop: 4, unit: 'word', rows: 14, lead: 1.08, stagger: .37, space: false, edge: 'bleed', waves: 1, angle: 0, origin: 'center', dir: 'across', bands: 4, offset: 0, reverse: false,
+  motion: 'axes', loop: 4, unit: 'word', by: 'letter', axpat: {}, arms: 2, streaks: 14, mtext: '', soft: .3, rows: 14, lead: 1.08, stagger: .37, space: false, edge: 'bleed', waves: 1, angle: 0, origin: 'center', dir: 'across', bands: 4, offset: 0, reverse: false,
   style: 'fill', size: 1, seed: 1, lanes: {}, scale: 1, shut: ['Text', 'Color', 'Format & Export'],
 };
 let P = Object.assign(structuredClone(DEF), JSON.parse(localStorage.getItem(KEY) || '{}'));
@@ -55,10 +55,19 @@ function ensureLane() {
 }
 /* the axes of one copy: each moving lane runs at its speed, late by the copy's phase (and by Axis offset for every next lane).
    Values snap to 1/256 of the lane, so neighbouring copies share outlines (the path cache) and nothing visibly steps */
-function cellAxes(tt, ph, L = lanes(), mv = movingLanes()) {
-  const out = {};
+/* phOf(pattern) gives the copy's phase for that pattern: one number, or several (Interference) whose waves are averaged */
+const smooth = u => u * u * (3 - 2 * u);
+const axisPat = tag => { const p = (P.axpat || {})[tag]; return p && PATTERNS[p] ? p : PATTERNS[P.pattern] ? P.pattern : 'wave'; };
+function cellAxes(tt, phOf, L = lanes(), mv = movingLanes()) {
+  const out = {}, memo = {};
   for (const a of F.meta.axes) out[a.tag] = L[a.tag].from;
-  mv.forEach((a, i) => { const l = L[a.tag], e = Math.round(ease(tt * l.speed - ph - i * P.offset) * 256) / 256; out[a.tag] = l.from + (l.to - l.from) * e; });
+  mv.forEach((a, i) => {
+    const l = L[a.tag], pat = axisPat(a.tag), ph = pat in memo ? memo[pat] : (memo[pat] = phOf(pat)), u = tt * l.speed - i * P.offset;
+    let e = Array.isArray(ph) ? ph.reduce((sum, p) => sum + ease(u - p), 0) / ph.length : ease(u - ph);
+    if (pat === 'pulse' || pat === 'mask') e = smooth(smooth(e)); /* Pulse and Mask hold at both ends and snap between them, so the letter stays clear */
+    e = Math.round(e * 256) / 256;
+    out[a.tag] = l.from + (l.to - l.from) * e;
+  });
   return out;
 }
 /* the corners of what the lanes can reach: sizes are measured at all of them, so the field never overflows */
@@ -73,31 +82,67 @@ function corners() {
 const PATTERNS = {
   wave: { name: 'Wave', note: 'Parallel bands travel across the field at the angle you set.' },
   ripple: { name: 'Ripple', note: 'Rings spread from the origin.' },
+  spiral: { name: 'Spiral', note: 'Rings that wind around the origin: the field turns like a whirlpool. Arms set how many.' },
   opposing: { name: 'Opposing', note: 'Two mirrored waves meet in the middle.' },
   chevron: { name: 'Chevron', note: 'V-shaped bands, pointing up the field.' },
   diamond: { name: 'Diamond', note: 'Square rings around the origin.' },
+  interference: { name: 'Interference', note: 'Two ripples from two points add up: where they meet in step the copies swing full, out of step they stay in the middle.' },
   steps: { name: 'Steps', note: 'A sweep broken into shifted bands.' },
+  rowbyrow: { name: 'Row by row', note: 'Each row starts after the one above; inside a row the wave runs left to right.' },
+  rain: { name: 'Rain', note: 'Every column falls at its own pace from its own moment: streaks run down the field.' },
   checker: { name: 'Checker', note: 'Every other copy runs half a loop behind: the field swaps in pairs.' },
   noise: { name: 'Noise', note: 'Every copy starts at a random moment of the loop.' },
+  pulse: { name: 'Pulse', note: 'The whole field beats together, holding at From and at To; each copy is a touch early or late.' },
+  mask: { name: 'Mask', note: 'A big letter of the font hides in the field: copies inside it run opposite to the ones outside, holding at From and To so the letter reads.' },
 };
 const hash = (a, b, s) => { let i = Math.imul(a + 1, 2654435761) ^ Math.imul(b + 1, 2246822507) ^ Math.imul(s + 1, 3266489909); i = Math.imul(i ^ i >>> 16, 2146121005); i = Math.imul(i ^ i >>> 15, 2221713035); return ((i ^ i >>> 16) >>> 0) / 4294967296; };
 const ORIGINS = { center: [.5, .5], corner: [0, 0], bottom: [.5, 1], left: [0, .5] };
-/* x, y: the copy's centre inside the field w × h; c, r: its column (or glyph index) and row */
-function phase(x, y, w, h, c, r) {
-  const L = Math.min(w, h), k = P.waves, [ox, oy] = ORIGINS[P.origin] || ORIGINS.center;
+/* q: the copy's centre x, y inside the field w × h; c: its index in the row (or the word's), r: its row of rows */
+function phaseOf(pat, q) {
+  const { x, y, w, h, c, r } = q, L = Math.min(w, h), k = P.waves, [ox, oy] = ORIGINS[P.origin] || ORIGINS.center, seed = P.seed | 0;
   let p = 0;
-  switch (P.pattern) {
+  switch (pat) {
     case 'wave': { const th = P.angle * Math.PI / 180; p = k * ((x - w / 2) * Math.cos(th) + (y - h / 2) * Math.sin(th)) / L; break; }
     case 'ripple': p = k * Math.hypot(x - w * ox, y - h * oy) / L; break;
+    /* whole arms keep the turn seamless all the way round */
+    case 'spiral': { const dx = x - w * ox, dy = y - h * oy; p = k * Math.hypot(dx, dy) / L + clamp(P.arms | 0, 1, 8) * Math.atan2(dy, dx) / (2 * Math.PI); break; }
     case 'opposing': p = k * (P.dir === 'down' ? Math.abs(y / h - .5) : Math.abs(x / w - .5)) * 2; break;
     case 'chevron': p = k * (y + Math.abs(x - w / 2)) / L; break;
     case 'diamond': p = k * (Math.abs(x - w * ox) + Math.abs(y - h * oy)) / L; break;
+    case 'interference': { const a = k * Math.hypot(x - w * .28, y - h * .5) / L, b = k * Math.hypot(x - w * .72, y - h * .5) / L; return P.reverse ? [-a, -b] : [a, b]; }
     case 'steps': { const b = clamp(P.bands | 0, 2, 12); p = k * (x / w + Math.floor(y / h * b) / b); break; }
+    case 'rowbyrow': p = r / q.rows + k * .25 * x / w; break;
+    case 'rain': { const n = clamp(P.streaks | 0, 3, 60), col = Math.floor(clamp(x / w, 0, .999) * n); p = hash(col, 3, seed) + k * y / L * (.5 + hash(col, 7, seed)); break; }
     case 'checker': return ((c + r) % 2) * .5;
-    case 'noise': return hash(c, r, P.seed | 0);
+    case 'noise': return hash(c, r, seed);
+    case 'pulse': return hash(c, r, seed) * .12;
+    case 'mask': return .5 * (1 - maskAt(x, y, w, h));
   }
   return P.reverse ? -p : p;
 }
+
+/* Mask: the mask text set big in the font (at the lanes' To) on a small map of the field, blurred by Softness; 1 inside, 0 outside */
+const maskText = () => { const m = (P.mtext || '').trim(); return m && F.has(m.replace(/\s/g, '')) ? m : letters()[0]; };
+let maskC = null;
+function maskMap(w, h) {
+  const key = [F.id, maskText(), Math.round(w), Math.round(h), P.soft, JSON.stringify(lanes())].join('|');
+  if (maskC && maskC.key === key) return maskC;
+  const mw = 240, mh = Math.max(1, Math.round(mw * h / w)), c = document.createElement('canvas'); c.width = mw; c.height = mh;
+  const g = c.getContext('2d'), L = lanes(), keep = F.cur;
+  F.setAxes(Object.fromEntries(F.meta.axes.map(a => [a.tag, L[a.tag].speed ? L[a.tag].to : L[a.tag].from])));
+  const lines = maskText().split('\n').slice(0, 3), m = F.m, lead = 1;
+  const size = Math.min(mw * .92 / Math.max(...lines.map(l => F.shape(l).width / F.upm), .01), mh * .86 / (lines.length * m.cap * 1.25 + (lines.length - 1) * (lead - m.cap)));
+  g.fillStyle = '#000'; g.fillRect(0, 0, mw, mh);
+  const blur = P.soft * mw * .05; if (blur > .3) g.filter = `blur(${blur}px)`;
+  g.fillStyle = '#fff';
+  const bh = (lines.length - 1) * size * lead + m.cap * size;
+  lines.forEach((l, i) => F.draw(g, l, mw / 2, (mh - bh) / 2 + m.cap * size + i * size * lead, size, { align: 'center' }));
+  F.setAxes(keep);
+  const d = g.getImageData(0, 0, mw, mh).data, a = new Uint8Array(mw * mh);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4];
+  maskC = { key, w: mw, h: mh, d: a }; return maskC;
+}
+function maskAt(x, y, w, h) { const m = maskMap(w, h); return m.d[Math.floor(clamp(y / h, 0, .999) * m.h) * m.w + Math.floor(clamp(x / w, 0, .999) * m.w)] / 255; }
 
 /* ---------- text ---------- */
 const missing = () => [...new Set([...P.text.replace(/\s/g, '')].filter(c => !F.has(c)))];
@@ -145,10 +190,21 @@ function unit() {
   const L = lanes(); F.setAxes(Object.fromEntries(F.meta.axes.map(a => [a.tag, L[a.tag].from])));
   const txt = P.unit === 'letter' ? letters()[0] : source() + (P.space ? ' ' : '');
   /* kerning as shaped at From; every copy then takes its own advance */
-  return F.shape(txt).glyphs.map(gl => ({ g: gl.g, kern: gl.w - F.hb.glyphHAdvance(gl.g), adv: F.hb.glyphHAdvance(gl.g) }));
+  const out = F.shape(txt).glyphs.map(gl => ({ g: gl.g, kern: gl.w - F.hb.glyphHAdvance(gl.g), adv: F.hb.glyphHAdvance(gl.g), sp: /\s/.test(txt[gl.cl] || '') }));
+  /* words inside the unit (split at spaces; each repeat is a word too): wo = nominal start inside its word, first = starts one */
+  let wo = 0;
+  out.forEach((u, i) => { u.first = i === 0 || out[i - 1].sp; if (u.first) wo = 0; u.wo = wo; wo += u.adv + u.kern; });
+  /* ww: the nominal width of the word a glyph belongs to (its letters, not the space after) */
+  for (let i = 0; i < out.length;) {
+    let j = i + 1; while (j < out.length && !out[j].first) j++;
+    const ww = out.slice(i, j).filter(u => !u.sp).reduce((w, u) => w + u.adv + u.kern, 0);
+    for (let n = i; n < j; n++) out[n].ww = ww;
+    i = j;
+  }
+  return out;
 }
 function drawFlow(A, tt) {
-  const U = unit(), states = corners(), L = lanes(), mv = movingLanes();
+  const U = unit(), states = corners(), L = lanes(), mv = movingLanes(), byWord = P.by === 'word' && P.unit === 'word';
   const b = box([...new Set(U.map(u => u.g))], states);
   const rows = clamp(P.rows | 0, 2, 60), pitch = A.h / rows;
   const s = pitch / ((b.top - b.bot) / F.upm) / P.lead * P.size, k = s / F.upm, off = (b.top + b.bot) / 2 * k;
@@ -158,10 +214,13 @@ function drawFlow(A, tt) {
   for (let r = 0; r < rows; r++) {
     const cy = (r + .5) * pitch;
     /* every row starts a little further into the word, so the words never stack in columns */
-    let x = -(((r * P.stagger * uw) % uw) + uw) % uw, j = 0;
+    let x = -(((r * P.stagger * uw) % uw) + uw) % uw, j = 0, wx = null, wc = -1;
     while (x < A.w && j < 4000) {
       const u = U[j % U.length];
-      const ax = cellAxes(tt, phase(x + u.adv * k / 2, cy, A.w, A.h, j, r), L, mv);
+      /* Move by word: every glyph of a word takes the phase of the word's centre, so words move whole */
+      if (byWord) { if (u.first || wx == null) { wx = x - u.wo * k; wc++; } }
+      const q = byWord ? { x: wx + u.ww * k / 2, y: cy, w: A.w, h: A.h, c: wc, r, rows } : { x: x + u.adv * k / 2, y: cy, w: A.w, h: A.h, c: j, r, rows };
+      const ax = cellAxes(tt, pat => phaseOf(pat, q), L, mv);
       F.setAxes(ax);
       const adv = (F.hb.glyphHAdvance(u.g) + u.kern) * k;
       if (x + adv > -s) glyphAt(u.g, A.x + x, A.y + cy + off, s, filled(ax, mv));
@@ -195,7 +254,7 @@ function render(tt = t, scale = 1, isStill = false) {
   if (P.edge === 'bleed') A = { x: 0, y: 0, w: W, h: H };
   else if (P.frame) {
     label(F.family + ' Variable', m, m + LS, 'left', P.ink, LS);
-    label([PATTERNS[P.pattern].name, movingLanes().map(a => a.tag).join(' + ')].filter(Boolean).join(' · '), W - m, m + LS, 'right', P.ink, LS);
+    label([[...new Set([P.pattern, ...movingLanes().map(a => axisPat(a.tag))])].map(k => PATTERNS[k] ? PATTERNS[k].name : '').join(' + '), movingLanes().map(a => a.tag).join(' + ')].filter(Boolean).join(' · '), W - m, m + LS, 'right', P.ink, LS);
     const cap = P.caption.trim() || [F.meta.names[9], F.meta.names[8]].filter(Boolean)[0] || '';
     label(cap.length > 60 ? cap.slice(0, 58) + '…' : cap, m, H - m, 'left', rgba(P.ink, .65), LS * .9, 400);
     A = { x: m, y: m + LS * 3.2, w: W - 2 * m, h: H - 2 * m - LS * 6.2 };
@@ -207,9 +266,11 @@ function render(tt = t, scale = 1, isStill = false) {
 }
 
 /* ---------- loop ---------- */
-let t0 = performance.now(), lastAll = 0;
+let t0 = performance.now(), lastAll = 0, allSig = '';
 function frame(now) {
   /* All posts stand still; only the card under the pointer plays */
+  /* any change of the settings (Random, dice, lanes, the panel) redraws the still cards */
+  if (F && isVar() && P.view === 'all') { const sig = JSON.stringify(P); if (sig !== allSig) { allSig = sig; drawAll(); } }
   if (F && isVar() && P.view === 'all' && hot && playing && now - lastAll > 33) { lastAll = now; drawAll((now - t0) / 1000, hot); }
   if (F && isVar() && P.view !== 'all' && P.motion !== 'none' && playing) {
     const T = loopSec();
@@ -254,13 +315,27 @@ function buildPanel() {
   if (P.unit === 'letter') ui.note(g, `The first letter of Text: ${letters()[0]}`);
   ui.seg(g, 'Pattern', Object.keys(PATTERNS).map(k => [k, PATTERNS[k].name]), () => pt, v => { P.pattern = v; ensureLane(); }, true);
   ui.note(g, PATTERNS[pt].note);
-  if (!['checker', 'noise'].includes(pt)) ui.range(g, 'Waves', () => P.waves, v => P.waves = v, .25, 4, .25);
-  if (pt === 'wave') ui.range(g, 'Angle', () => P.angle, v => P.angle = v, 0, 345, 15);
-  if (pt === 'ripple' || pt === 'diamond') ui.seg(g, 'Origin', [['center', 'Centre'], ['corner', 'Corner'], ['left', 'Left'], ['bottom', 'Bottom']], () => P.origin, v => P.origin = v);
-  if (pt === 'opposing') ui.seg(g, 'Direction', [['across', 'Across'], ['down', 'Down']], () => P.dir, v => P.dir = v);
-  if (pt === 'steps') ui.range(g, 'Bands', () => P.bands, v => P.bands = v, 2, 12, 1);
-  if (pt === 'noise') ui.button(g, 'New noise', () => { P.seed = 1 + Math.floor(Math.random() * 9999); save(); render(t); });
-  if (!['checker', 'noise'].includes(pt)) ui.check(g, 'Reverse: travel the other way', () => P.reverse, v => P.reverse = v);
+  /* each moving axis can follow its own pattern; the options below are those of every pattern in use */
+  const mvl = movingLanes();
+  if (mvl.length > 1) {
+    const opts = [['', 'Same as Pattern'], ...Object.keys(PATTERNS).map(k => [k, PATTERNS[k].name])];
+    for (const a of mvl) ui.select(g, `${a.name || a.tag} · ${a.tag}`, opts, () => (P.axpat || {})[a.tag] || '', v => { P.axpat = { ...(P.axpat || {}), [a.tag]: v }; if (!v) delete P.axpat[a.tag]; }, true);
+  }
+  const used = new Set([pt, ...mvl.map(a => axisPat(a.tag))]), any = (...k) => k.some(x => used.has(x));
+  if ([...used].some(x => !['checker', 'noise', 'pulse', 'mask'].includes(x))) ui.range(g, 'Waves', () => P.waves, v => P.waves = v, .25, 4, .25);
+  if (any('wave')) ui.range(g, 'Angle', () => P.angle, v => P.angle = v, 0, 345, 15);
+  if (any('ripple', 'diamond', 'spiral')) ui.seg(g, 'Origin', [['center', 'Centre'], ['corner', 'Corner'], ['left', 'Left'], ['bottom', 'Bottom']], () => P.origin, v => P.origin = v);
+  if (any('spiral')) ui.range(g, 'Arms', () => P.arms, v => P.arms = v, 1, 8, 1);
+  if (any('opposing')) ui.seg(g, 'Direction', [['across', 'Across'], ['down', 'Down']], () => P.dir, v => P.dir = v);
+  if (any('steps')) ui.range(g, 'Bands', () => P.bands, v => P.bands = v, 2, 12, 1);
+  if (any('rain')) ui.range(g, 'Streaks', () => P.streaks, v => P.streaks = v, 3, 40, 1);
+  if (any('mask')) {
+    ui.text(g, 'Mask', () => P.mtext, v => P.mtext = v, 1, maskText());
+    ui.range(g, 'Softness', () => P.soft, v => P.soft = v, 0, 1, .05);
+  }
+  if (any('noise', 'rain', 'pulse')) ui.button(g, 'New noise', () => { P.seed = 1 + Math.floor(Math.random() * 9999); save(); render(t); });
+  if ([...used].some(x => !['checker', 'noise', 'pulse', 'mask'].includes(x))) ui.check(g, 'Reverse: travel the other way', () => P.reverse, v => P.reverse = v);
+  if (P.unit === 'word') ui.seg(g, 'Move by', [['letter', 'Letter'], ['word', 'Word']], () => P.by, v => P.by = v);
   if (movingLanes().length > 1) ui.range(g, 'Axis offset', () => P.offset, v => P.offset = v, 0, .5, .05);
 
   ui.range(g, 'Rows', () => P.rows, v => P.rows = v, 2, 40, 1);
@@ -338,7 +413,7 @@ function axisLanes(host) {
   }
 }
 function moveLaneDots() {
-  const ax = cellAxes(P.motion === 'axes' ? t : 0, 0);
+  const ax = cellAxes(P.motion === 'axes' ? t : 0, () => 0);
   document.querySelectorAll('.lane').forEach(el => { const a = axis(el.dataset.tag); if (a) el.querySelector('.now').style.left = ((ax[a.tag] - a.min) / (a.max - a.min || 1) * 100) + '%'; });
 }
 
@@ -362,7 +437,12 @@ function randField() {
   P.origin = pick(['center', 'center', 'corner', 'left', 'bottom']); P.dir = pick(['across', 'down']); P.bands = pick([3, 4, 5, 6]);
   P.offset = pick([0, 0, .25, .5]); P.reverse = Math.random() < .3;
   P.style = Math.random() < .6 ? 'fill' : pick(['outline', 'mixed']); P.size = 1; P.seed = 1 + Math.floor(Math.random() * 9999);
+  P.arms = pick([1, 2, 3, 4]); P.streaks = pick([8, 12, 16, 24]); P.soft = pick([0, .2, .3, .5]); P.mtext = '';
+  P.by = P.unit === 'word' && Math.random() < .3 ? 'word' : 'letter';
   ensureLane();
+  /* with several axes moving, sometimes each follows its own pattern */
+  const mv = movingLanes(); P.axpat = {};
+  if (mv.length > 1 && Math.random() < .4) mv.forEach((a, i) => { if (i) P.axpat[a.tag] = pick(Object.keys(PATTERNS).filter(k => k !== P.pattern)); });
 }
 function randAll() {
   randLanes(); randField();
@@ -393,7 +473,9 @@ async function exportMP4() {
 /* ---------- all posts: every pattern on one clock ---------- */
 function cards() {
   return [
-    ...Object.keys(PATTERNS).map(k => [k, PATTERNS[k].name, { pattern: k }]),
+    ...Object.keys(PATTERNS).map(k => [k, PATTERNS[k].name, { pattern: k, axpat: {} }]),
+    ...(movingLanes().length > 1 ? [['peraxis', `Per axis · ${movingLanes()[1].tag} Checker`, { pattern: P.pattern === 'checker' ? 'wave' : P.pattern, axpat: { [movingLanes()[1].tag]: 'checker' } }]] : []),
+    ...(P.unit === 'word' ? [['byword', (P.by === 'word' ? 'By letter · ' : 'By word · ') + PATTERNS[P.pattern].name, { by: P.by === 'word' ? 'letter' : 'word' }]] : []),
     ['other', (P.unit === 'word' ? 'One letter' : 'Word') + ' · ' + PATTERNS[P.pattern].name, { unit: P.unit === 'word' ? 'letter' : 'word' }],
     ['mixed', 'Mixed · ' + PATTERNS[P.pattern].name, { style: P.style === 'mixed' ? 'outline' : 'mixed' }],
   ];
@@ -415,6 +497,7 @@ function drawAll(sec = null, only = null) {
   const host = $('#all'), list = cards(), keys = list.map(c => c[1]).join() + P.fmt;
   if (host.dataset.keys !== keys) {
     host.dataset.keys = keys;
+    only = null; sec = null; /* new cards are blank: draw them all, at their still */
     host.innerHTML = list.map(([k, n]) => `<figure class="card" data-k="${k}"><button class="thumb" aria-label="${esc(n)}"><canvas></canvas></button><figcaption><span>${esc(n)}</span></figcaption></figure>`).join('');
   }
   const [fw, fh] = FORMATS[P.fmt], tw = 480, th = Math.round(tw * fh / fw);
@@ -428,7 +511,7 @@ function drawAll(sec = null, only = null) {
     const cn = card.querySelector('canvas');
     if (cn.width !== tw || cn.height !== th) { cn.width = tw; cn.height = th; }
     cn.getContext('2d').drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, tw, th);
-    card.classList.toggle('on', c[0] === P.pattern);
+    card.classList.toggle('on', c[0] === P.pattern && !Object.keys(P.axpat || {}).length);
   });
   t = keepT;
 }

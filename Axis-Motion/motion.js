@@ -540,9 +540,11 @@ function render(tt = t, scale = 1, isStill = false) {
 }
 
 /* ---------- loop ---------- */
-let t0 = performance.now(), lastAll = 0;
+let t0 = performance.now(), lastAll = 0, allSig = '';
 function frame(now) {
   /* All posts stand still; only the card under the pointer plays */
+  /* any change of the settings (Random, dice, lanes, the panel) redraws the still cards */
+  if (F && isVar() && P.view === 'all') { const sig = JSON.stringify(P); if (sig !== allSig) { allSig = sig; drawAll(); } }
   if (F && isVar() && P.view === 'all' && hot && playing && now - lastAll > 33) { lastAll = now; drawAll((now - t0) / 1000, hot); }
   if (F && isVar() && P.view !== 'all' && P.motion !== 'none' && playing) {
     const T = loopSec();
@@ -785,6 +787,7 @@ function drawAll(sec = null, only = null) {
   const host = $('#all'), list = cards(), keys = list.map(c => c[0]).join() + P.fmt;
   if (host.dataset.keys !== keys) {
     host.dataset.keys = keys;
+    only = null; sec = null; /* new cards are blank: draw them all, at their still */
     host.innerHTML = list.map(([k, n]) => `<figure class="card" data-k="${k}"><button class="thumb" aria-label="${esc(n)}"><canvas></canvas></button><figcaption><span>${esc(n)}</span></figcaption></figure>`).join('');
   }
   const [fw, fh] = FORMATS[P.fmt], tw = 480, th = Math.round(tw * fh / fw);

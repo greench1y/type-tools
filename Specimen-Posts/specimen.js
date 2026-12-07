@@ -792,6 +792,7 @@ function drawAll(live = false, only = null, rest = false) {
     const host = $('#all'), ok = postsOk(), slides = P.slides.filter(k => ok.includes(k));
     if (host.dataset.keys !== ok.join() + P.fmt) {
       host.dataset.keys = ok.join() + P.fmt;
+      only = null; rest = true; /* new cards are blank: draw them all, at their still */
       host.innerHTML = ok.map(k => `<figure class="card" data-k="${k}"><button class="thumb" aria-label="${POSTS[k].name}"><canvas></canvas></button><figcaption><span>${POSTS[k].name}</span><label><input type="checkbox" data-sl="${k}"> In carousel</label></figcaption></figure>`).join('');
     }
     const keepT = t;
