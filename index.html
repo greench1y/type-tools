@@ -13,13 +13,15 @@ header{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));ga
 header .meta{padding-top:6px}
 @media (max-width:600px){header{grid-template-columns:1fr}}
 .tabs{display:flex;gap:56px;align-items:flex-start;margin:0}
-.tab{all:unset;cursor:pointer;font-size:56px;line-height:.95;letter-spacing:-.03em;font-weight:800;color:#3a3a42;transition:color .15s}
+.tab{all:unset;white-space:nowrap;cursor:pointer;font-size:56px;line-height:.95;letter-spacing:-.03em;font-weight:800;color:#3a3a42;transition:color .15s}
 .tab span{color:inherit}
 .tab:hover{color:#6a6a74}
 .tab.on{color:var(--ac);cursor:default}
 .tab:focus-visible{outline:2px solid var(--ac);outline-offset:6px;border-radius:4px}
 section[hidden]{display:none}
 .meta{color:var(--mu);max-width:520px}
+.meta a{color:var(--ac);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.meta a:hover{text-decoration-thickness:2px}
 section{max-width:1600px;margin:0 auto 48px}
 .ghead{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .ghead h3{margin:0;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ac)}
@@ -45,7 +47,7 @@ p{margin:6px 0 0;color:var(--mu)}
 </head>
 <body>
 <header>
-  <h1 class="tabs"><span class="tab on">Type<br><span>Tools</span></span></h1>
+  <h1 class="tabs"><span class="tab on">Type <span>Tools</span></span></h1>
   <div class="meta" id="meta"></div>
 </header>
 <main id="groups"></main>
@@ -76,7 +78,7 @@ for(const [title,sub,labs] of GROUPS){
   }
   root.appendChild(sec);
 }
-document.getElementById('meta').textContent=GROUPS[0][1];
+{const m=document.getElementById('meta');m.textContent=GROUPS[0][1]+' ';m.append('Want to try a font in a poster? ');const l=document.createElement('a');l.href='https://greench1y.github.io/poster-labs/';l.textContent='Poster Labs →';m.append(l);}
 </script>
 </body>
 </html>
