@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Specimen Posts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/shell.css">
+<style>
+.all{flex:1;overflow:auto;padding:28px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:28px 22px;align-content:start}
+.card{margin:0}
+.thumb{all:unset;display:block;cursor:pointer;width:100%}
+.thumb canvas{display:block;width:100%;height:auto;box-shadow:0 1px 0 rgba(0,0,0,.08),0 14px 30px -20px rgba(0,0,0,.45)}
+.thumb:focus-visible{outline:2px solid var(--signal);outline-offset:3px}
+.card.on .thumb canvas{outline:3px solid #000;outline-offset:4px}
+.card figcaption{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12.5px}
+.card.on figcaption span{font-weight:600}
+.card figcaption label{display:flex;gap:5px;align-items:center;color:var(--mute);cursor:pointer}
+</style>
+</head>
+<body>
+<main class="work">
+  <section class="stage">
+    <div class="view"><canvas id="cv" width="1080" height="1350" aria-label="Post preview"></canvas></div>
+    <div class="all" id="all" hidden></div>
+    <div class="transport" id="transport" hidden>
+      <button id="play" aria-label="Pause">Pause</button>
+      <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" aria-label="Position in the loop">
+      <span id="time">0.0 s</span>
+    </div>
+    <div class="empty" id="empty" hidden>
+      <div><h1>Open a font to make posts</h1>
+      <p>Drop a TTF, OTF, TTC or WOFF anywhere on this page, or pick one already in the library. Every post is built from what the font has: its glyphs, ligatures, features, languages and styles.</p>
+      <button class="bigbtn" data-open>Open font file</button></div>
+    </div>
+  </section>
+  <aside class="panel" id="panel" aria-label="Controls"></aside>
+</main>
+<script src="../shared/data.js"></script>
+<script src="../shared/font.js"></script>
+<script type="module" src="specimen.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Font Bench</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <button class="fontpick" id="fontpick" aria-haspopup="true" aria-expanded="false"><span class="fp-name" id="fp-name">No font</span><span class="fp-chev" aria-hidden="true">▾</span></button>
+  <nav class="tools" id="tools" role="tablist" aria-label="Tools"></nav>
+  <button class="btn" id="open">Open font</button>
+  <input type="file" id="file" accept=".ttf,.otf,.ttc,.otc,.woff,.woff2" multiple hidden>
+</header>
+<div class="library" id="library" hidden></div>
+<main class="work">
+  <section class="stage" id="stage" aria-live="polite"></section>
+  <aside class="panel" id="panel" aria-label="Controls"></aside>
+</main>
+<div class="drop" id="drop" hidden><p>Drop to open</p></div>
+<div class="modal" id="modal" hidden></div>
+<script src="../shared/data.js"></script>
+<script src="../shared/font.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
