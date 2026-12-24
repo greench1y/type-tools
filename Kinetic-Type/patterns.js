@@ -979,3 +979,303 @@ PT.register({
     g.restore();
   },
 });
+
+/* ---- added 2026-12-24 from the user's references: Stack, Modules, Datamosh, Tracker ---- */
+/* the last three draw letters into offscreen frames and cut those into slices and blocks. off(i) is the i-th frame, at the post's own pixel density */
+const offs = [];
+function off(i, W, H, sc) {
+  const c = offs[i] || (offs[i] = document.createElement('canvas')), w = Math.max(1, Math.ceil(W * sc)), h = Math.max(1, Math.ceil(H * sc));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, w, h); x.setTransform(sc, 0, 0, sc, 0, 0);
+  return x;
+}
+const density = g => { const m = g.getTransform(); return Math.hypot(m.a, m.b) || 1; };
+/* a word stretched so its ink fills the box exactly */
+function fillWord(c, word, x, y, w, h, ink) {
+  const ch = Array.from(word), m = ch.map(PT.m); if (!ch.length || w < 2 || h < 2) return;
+  let adv = 0, a = 1, d = 0; for (const q of m) { adv += q.w; a = Math.max(a, q.a); d = Math.max(d, q.d); }
+  const l = m[0].w / 2 - m[0].l, z = m[m.length - 1], r = z.w / 2 - z.r, kx = w / Math.max(1, adv - l - r), ky = h / (a + d);
+  c.save(); c.translate(x, y); c.scale(kx, ky); c.fillStyle = ink;
+  let p = -l; ch.forEach((q, i) => { PT.put(c, q, p + m[i].w / 2, a, Math.sqrt(kx * ky)); p += m[i].w; });
+  c.restore();
+}
+/* copy the box x, y, w, h of a frame to g, bent or broken. env 0…1 is how broken it is now; every kind repeats after one loop */
+function distort(g, cv, sc, x, y, w, h, kind, amt, env, t, seed) {
+  const TAU = PT.TAU, slice = (sy, sh, dx) => {
+    const hh = Math.min(sh + .6 / sc, y + h - sy); if (hh <= 0) return;
+    g.drawImage(cv, x * sc, sy * sc, w * sc, hh * sc, x + dx, sy, w, hh);
+  };
+  if (kind === 'none' || amt <= 0) { slice(y, h, 0); return; }
+  if (kind === 'wave') {
+    const A = amt * Math.min(w, h) * .16, s = Math.max(2, h / 260), f = 1.2 + PT.hash(seed, 3, 1) * 1.6, o = PT.hash(seed, 4, 1);
+    for (let q = 0; q < h; q += s) { const u = q / h; slice(y + q, s, A * (Math.sin(TAU * (u * f + t + o)) * .7 + Math.sin(TAU * (u * f * 2.7 - t * 2 + o)) * .3) * (.35 + .65 * env)); }
+    return;
+  }
+  const step = Math.floor(t * 48 + 1e-6);
+  if (kind === 'teeth') {
+    const n = Math.max(6, Math.round(h / Math.max(8, w * .035))), s = h / n, A = amt * w * .07 * (.25 + env);
+    for (let i = 0; i < n; i++) slice(y + i * s, s, (i % 2 ? 1 : -1) * A);
+    return;
+  }
+  if (kind === 'tear') {
+    let q = 0, i = 0;
+    while (q < h) {
+      const s = Math.max(3, h * (.004 + .05 * Math.pow(PT.hash(i, seed, 11), 3))), on = PT.hash(i, Math.floor(step / 2), seed + 5) < .7 * env;
+      slice(y + q, s, on ? (PT.hash(i, step, seed + 9) - .5) * w * amt * .5 * env * env : 0); q += s; i++;
+    }
+    return;
+  }
+  /* blocks: rows of macroblocks, runs of them jump sideways by whole blocks */
+  const bw = Math.max(10, w / 22), bh = bw * .42, rows = Math.ceil(h / bh);
+  for (let j = 0; j < rows; j++) {
+    let i = 0; const sy = y + j * bh, sh = Math.min(bh, y + h - sy);
+    while (i * bw < w) {
+      const run = 1 + Math.floor(PT.hash(i, j, seed + 21) * 6), rw = Math.min(run * bw, w - i * bw), on = PT.hash(i, j * 7 + Math.floor(step / 3), seed + 31) < env * .6;
+      const shift = on ? Math.round((PT.hash(i, j + step * 13, seed + 41) - .5) * 9 * amt) * bw : 0;
+      const sx = PT.clamp(i * bw + shift, 0, Math.max(0, w - rw)), hh = Math.min(sh + .6 / sc, y + h - sy);
+      if (hh > 0) g.drawImage(cv, (x + sx) * sc, sy * sc, rw * sc, hh * sc, x + i * bw, sy, rw + .6 / sc, hh);
+      i += run;
+    }
+  }
+}
+const DIST = [['mix', 'Mixed'], ['wave', 'Wave'], ['tear', 'Tear'], ['blocks', 'Blocks'], ['teeth', 'Teeth'], ['none', 'Clean']];
+const kindFor = (k, h) => k === 'mix' ? ['wave', 'tear', 'blocks', 'wave', 'teeth', 'none'][Math.floor(h * 6)] : k;
+/* 0 most of the time, a rounded burst n times a loop */
+const burst = (t, n, o) => { const u = PT.mod(t * n + o, 1); return u < .4 ? Math.pow(Math.sin(Math.PI * u / .4), 1.5) : 0; };
+const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+const cross = (g, x, y, r) => { g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke(); };
+const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); return .3 * c[0] + .59 * c[1] + .11 * c[2]; };
+
+PT.register({
+  id: 'stack', name: 'Stack',
+  params: [
+    { key: 'unit', label: 'Stamp', type: 'select', options: [['letter', 'Letters'], ['pair', 'Pairs'], ['word', 'Words']], def: 'pair' },
+    { key: 'size', label: 'Size', type: 'range', min: 0.15, max: 0.9, step: 0.01, def: 0.36 },
+    { key: 'per', label: 'Copies of each', type: 'int', min: 2, max: 30, def: 6 },
+    { key: 'len', label: 'Trail', type: 'range', min: 0.1, max: 1, step: 0.01, def: 0.6 },
+    { key: 'path', label: 'Path', type: 'select', options: [['snake', 'Snake'], ['circle', 'Circle'], ['eight', 'Figure eight'], ['knot', 'Knot']], def: 'snake' },
+    { key: 'reach', label: 'Path size', type: 'range', min: 0.1, max: 0.6, step: 0.01, def: 0.34 },
+    { key: 'loose', label: 'Loose', type: 'range', min: 0, max: 1, step: 0.01, def: 0.5 },
+    { key: 'twist', label: 'Twist', type: 'range', min: 0, max: 1, step: 0.01, def: 0.2 },
+    { key: 'line', label: 'Outline', type: 'range', min: 0, max: 3, step: 0.05, def: 1 },
+    { key: 'tints', label: 'Tints of the inks', type: 'bool', def: true },
+  ],
+  draw(g, e) {
+    const { W, H, t, p, min } = e, TAU = PT.TAU, S = e.S;
+    const units = p.unit === 'word' ? e.words.filter(Boolean) : p.unit === 'letter' ? e.chars : e.words.flatMap(w => { const c = Array.from(w), o = []; for (let i = 0; i < c.length; i += 2) o.push(c.slice(i, i + 2).join('')); return o; });
+    if (!units.length) return;
+    /* whole repeats of the text on a closed path; a stamp stays where it was laid, the head runs on */
+    const G = units.length * Math.max(1, Math.ceil(6 / units.length)), M = G * p.per, head = t * M, keep = Math.max(2, Math.round(M * p.len));
+    const base = S.colorMode === 'mono' ? [S.colors[0]] : S.colors, bl = lum(S.bg);
+    let cols = p.tints ? base.flatMap(c => [c, PT.mix(c, '#ffffff', .42), PT.mix(c, '#000000', .45)]) : base.slice();
+    const rgbLum = c => c[0] === '#' ? lum(c) : (m => (.3 * m[0] + .59 * m[1] + .11 * m[2]) / 255)(c.match(/\d+/g).map(Number));
+    if (cols.length > 3) { const ok = cols.filter(c => Math.abs(rgbLum(c) - bl) > .09); if (ok.length > 2) cols = ok; }
+    /* any colour, never the same as the stamp before */
+    const raw = j => Math.floor(PT.hash(PT.mod(j, M * 8), 3, S.seed) * cols.length), colAt = j => { const a = raw(j); return cols[cols.length > 1 && a === raw(j - 1) ? (a + 1) % cols.length : a]; };
+    const rx = W * p.reach, ry = H * p.reach, pos = u => {
+      const a = TAU * u;
+      if (p.path === 'circle') return [Math.cos(a) * rx, Math.sin(a) * rx];
+      if (p.path === 'eight') return [Math.sin(a * 2) * rx, Math.cos(a) * ry];
+      if (p.path === 'knot') return [Math.sin(a * 3) * rx, Math.cos(a * 2) * ry];
+      return [(Math.sin(a * 3) * .55 + Math.sin(a) * .45) * rx, -Math.cos(a) * ry];
+    };
+    const keepAxes = PT.cur.axes, lw = p.line * min * .0032;
+    g.lineJoin = 'miter'; g.miterLimit = 3;
+    const f = PT.cur.font, stamp = (j, u, s) => {
+      const jm = PT.mod(j, M), lo = s < 0 ? 0 : p.loose * min * .05, un = Array.from(units[Math.floor(jm / p.per) % units.length]), q = pos(u);
+      /* every stamp keeps the axes of the moment it was laid */
+      if (keepAxes) PT.cur.axes = e.at(PT.mod(u, 1));
+      f.setAxes(PT.cur.axes);
+      const ms = un.map(PT.m), ww = ms.reduce((a, m) => a + m.w, 0), k = Math.min(min * p.size / e.vm.A, W * (p.unit === 'word' ? .8 : .62) / Math.max(1, ww)) * Math.abs(s), sc = 100 / f.upm;
+      g.save(); g.translate(W / 2 + q[0] + (PT.hash(jm, 5, S.seed) - .5) * lo, H / 2 + q[1] + (PT.hash(jm, 6, S.seed) - .5) * lo); g.rotate(p.twist * Math.sin(TAU * u * 2 + 1)); g.scale(k, k);
+      let x = -ww / 2; un.forEach((ch, i) => {
+        const id = f.meta.gidOf(ch); if (id) { const pa = f.path(id); g.save(); g.translate(x, PT.capOff); g.scale(sc, -sc); g.lineWidth = lw * 2 / (k * sc); g.strokeStyle = S.bg; if (lw > 0) g.stroke(pa); g.fillStyle = colAt(jm + i * M); if (PT.cur.outline) { g.fillStyle = S.bg; g.fill(pa); g.lineWidth = lw * 1.4 / (k * sc); g.strokeStyle = colAt(jm + i * M); g.stroke(pa); } else g.fill(pa); g.restore(); }
+        x += ms[i].w;
+      });
+      g.restore();
+    };
+    const j1 = Math.floor(head);
+    for (let j = j1 - keep + 1; j <= j1; j++) { const age = (head - j) / keep; stamp(j, j / M, PT.smooth((1 - age) * 7)); }
+    /* the head glides between two stamps, in the colour its letter opened with */
+    stamp(Math.floor(head / p.per) * p.per, head / M, -1);
+    PT.cur.axes = keepAxes; f.setAxes(keepAxes);
+  },
+});
+
+PT.register({
+  id: 'modules', name: 'Modules',
+  params: [
+    { key: 'cols', label: 'Columns', type: 'int', min: 1, max: 6, def: 4 },
+    { key: 'rows', label: 'Rows', type: 'int', min: 2, max: 12, def: 6 },
+    { key: 'merge', label: 'Merged cells', type: 'range', min: 0, max: 1, step: 0.01, def: 0.55 },
+    { key: 'vary', label: 'Size contrast', type: 'range', min: 0, max: 1, step: 0.01, def: 0.7 },
+    { key: 'states', label: 'Layouts per loop', type: 'int', min: 1, max: 8, def: 3 },
+    { key: 'kind', label: 'Distortion', type: 'select', options: DIST, def: 'mix' },
+    { key: 'amt', label: 'Strength', type: 'range', min: 0, max: 1, step: 0.01, def: 0.55 },
+    { key: 'empty', label: 'Empty cells', type: 'range', min: 0, max: 0.6, step: 0.01, def: 0.14 },
+    { key: 'solid', label: 'Filled cells', type: 'range', min: 0, max: 1, step: 0.01, def: 0.25 },
+    { key: 'marks', label: 'Grid marks', type: 'bool', def: true },
+  ],
+  draw(g, e) {
+    const { W, H, t, p, min } = e, S = e.S, sc = density(g), sd = S.seed;
+    const words = e.words.filter(Boolean), K = p.states;
+    if (!e.store.cells) {
+      const used = new Set(), cells = [], r = e.rnd(5), k = (x, y) => y * p.cols + x;
+      for (let y = 0; y < p.rows; y++) for (let x = 0; x < p.cols; x++) {
+        if (used.has(k(x, y))) continue;
+        let sx = 1, sy = 1;
+        if (r() < p.merge) { sx = 1 + Math.floor(r() * 3); sy = 1 + Math.floor(r() * 2.6); }
+        while (sx > 1 && (x + sx > p.cols || Array.from({ length: sx }, (_, i) => used.has(k(x + i, y))).some(Boolean))) sx--;
+        sy = Math.min(sy, p.rows - y);
+        for (let j = 0; j < sy; j++) for (let i = 0; i < sx; i++) used.add(k(x + i, y + j));
+        /* of three words the one whose length suits the cell best */
+        const ar = (W / p.cols * sx) / (H / p.rows * sy);
+        const word = [r(), r(), r()].map(q => words[Math.floor(q * words.length)]).sort((a, b) => Math.abs(Math.log(ar / (.5 * [...a].length))) - Math.abs(Math.log(ar / (.5 * [...b].length))))[0];
+        cells.push({ x, y, sx, sy, word });
+      }
+      e.store.cells = cells;
+    }
+    /* the tracks of the grid hold a layout, then snap to the next */
+    const tk = t * K, s0 = Math.floor(tk) % K, s1 = (s0 + 1) % K, u = tk - Math.floor(tk), z = PT.clamp((u - .62) / .38, 0, 1), m = z < .5 ? 8 * z ** 4 : 1 - Math.pow(-2 * z + 2, 4) / 2;
+    const tracks = (n, size, id) => {
+      const w = i => { const v = s => 1 + p.vary * 5 * Math.pow(PT.hash(i, s + id * 50, sd), 3); return PT.lerp(v(s0), v(s1), K > 1 ? m : 0); };
+      const a = Array.from({ length: n }, (_, i) => w(i)), sum = a.reduce((x, y) => x + y, 0), o = [0]; a.forEach(v => o.push(o[o.length - 1] + v / sum * size)); return o;
+    };
+    const X = tracks(p.cols, W, 1), Y = tracks(p.rows, H, 2), gap = min * .005, role = m > .5 ? s1 : s0;
+    const c = off(0, W, H, sc), jobs = [];
+    e.store.cells.forEach((q, i) => {
+      const x = X[q.x] + gap, y = Y[q.y] + gap, w = X[q.x + q.sx] - X[q.x] - gap * 2, h = Y[q.y + q.sy] - Y[q.y] - gap * 2;
+      if (w < 2 || h < 2) return;
+      if (PT.hash(i, role, sd + 71) < p.empty) { jobs.push({ x, y, w, h }); return; }
+      const ink = S.colorMode === 'cycle' ? S.colors[[0, 1, 0, 2, 0][(i + role) % 5]] : S.colorMode === 'first' ? S.colors[(i + role * 3) % e.store.cells.length === 0 ? 1 : 0] : S.colorMode === 'random' ? S.colors[Math.floor(PT.hash(i, role, sd + 3) * 3)] : S.colors[0];
+      const solid = PT.hash(i, role, sd + 73) < p.solid, kind = kindFor(p.kind, PT.hash(i, role, sd + 77));
+      const pad = kind === 'wave' ? Math.min(w, h) * p.amt * .08 : 0, in2 = solid ? Math.min(w, h) * .05 : 0;
+      fillWord(c, q.word, x + pad + in2, y + in2, w - (pad + in2) * 2, h - in2 * 2, solid ? S.bg : ink);
+      jobs.push({ x, y, w, h, solid: solid && ink, kind, i });
+    });
+    const r = min * .008; g.lineWidth = Math.max(1, min * .0012);
+    for (const j of jobs) {
+      if (!j.kind) {
+        if (!p.marks) continue;
+        g.strokeStyle = g.fillStyle = S.colors[0]; const cx = j.x + j.w / 2, cy = j.y + j.h / 2; cross(g, cx, cy, r * 1.4);
+        if (j.w > min * .2 && j.h > min * .05) { g.font = `500 ${min * .015}px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(`X ${Math.round(cx / W * 1080)}  Y ${Math.round(cy / H * 1350)}`, cx + r * 2.4, cy - r * .5); }
+        continue;
+      }
+      g.save(); g.beginPath(); g.rect(j.x, j.y, j.w, j.h); g.clip();
+      if (j.solid) { g.fillStyle = j.solid; g.fillRect(j.x, j.y, j.w, j.h); }
+      const env = Math.max(burst(t, 1 + j.i % 2, PT.hash(j.i, 9, sd)), .6 * Math.sin(Math.PI * z));
+      distort(g, c.canvas, sc, j.x, j.y, j.w, j.h, j.kind, p.amt, env, t, sd + j.i * 17);
+      g.restore();
+    }
+    if (p.marks) { g.strokeStyle = S.colors[0]; g.globalAlpha = .55; for (const x of X) for (const y of Y) cross(g, x, y, r); g.globalAlpha = 1; }
+  },
+});
+
+PT.register({
+  id: 'mosh', name: 'Datamosh',
+  params: [
+    { key: 'rows', label: 'Rows of words', type: 'int', min: 1, max: 8, def: 3 },
+    { key: 'states', label: 'Changes per loop', type: 'int', min: 1, max: 6, def: 3 },
+    { key: 'block', label: 'Block size', type: 'range', min: 0.01, max: 0.12, step: 0.002, def: 0.034 },
+    { key: 'flat', label: 'Block height', type: 'range', min: 0.15, max: 1.5, step: 0.01, def: 0.42 },
+    { key: 'melt', label: 'Broken for', type: 'range', min: 0.2, max: 1, step: 0.01, def: 0.55 },
+    { key: 'drift', label: 'Drift', type: 'range', min: 0, max: 1, step: 0.01, def: 0.45 },
+    { key: 'smear', label: 'Smear', type: 'range', min: 0, max: 1, step: 0.01, def: 0.35 },
+    { key: 'from', label: 'Breaks from', type: 'select', options: [['top', 'Top'], ['side', 'Side'], ['center', 'Centre'], ['random', 'Everywhere']], def: 'top' },
+  ],
+  draw(g, e) {
+    const { W, H, t, p } = e, S = e.S, sc = density(g), sd = S.seed;
+    const words = e.words.filter(Boolean), K = p.states, tk = t * K, k0 = Math.floor(tk) % K, u = tk - Math.floor(tk);
+    /* a state: the words move up by one row, the row heights change with them */
+    const frame = (n, st) => {
+      const c = off(n, W, H, sc), a = Array.from({ length: p.rows }, (_, i) => .5 + 1.8 * Math.pow(PT.hash(i, st, sd + 5), 2)), sum = a.reduce((x, y) => x + y, 0), gap = Math.min(W, H) * .012; let y = 0;
+      a.forEach((v, i) => { const h = v / sum * H, n2 = i + st; fillWord(c, words[(n2 + (st * p.rows)) % words.length], gap, y + gap / 2, W - gap * 2, h - gap, S.colorMode === 'mono' ? S.colors[0] : S.colorMode === 'first' ? S.colors[i === st % p.rows ? 1 : 0] : S.colorMode === 'random' ? S.colors[Math.floor(PT.hash(i, st, sd) * 3)] : S.colors[(i * 2 + st) % 3]); y += h; });
+      return c.canvas;
+    };
+    const A = frame(0, k0), from = 1 - p.melt, q = (u - from) / p.melt;
+    if (q <= 0) { g.drawImage(A, 0, 0, W, H); return; }
+    const B = frame(1, (k0 + 1) % K);
+    const bw = Math.max(6, Math.min(W, H) * p.block), bh = Math.max(3, bw * p.flat), nx = Math.ceil(W / bw), ny = Math.ceil(H / bh), step = Math.floor(t * 60 + 1e-6), win = .3, ov = .6 / sc;
+    for (let j = 0; j < ny; j++) {
+      let i = 0;
+      while (i < nx) {
+        /* runs of blocks break together; first they slide and smear, then the next word is there */
+        const run = 1 + Math.floor(PT.hash(i, j, sd + 11) * 5), x = i * bw, y = j * bh, w = Math.min(run * bw, W - x), h = Math.min(bh, H - y);
+        const cx = (x + w / 2) / W, cy = y / H, dir = p.from === 'top' ? cy : p.from === 'side' ? cx : p.from === 'center' ? Math.hypot(cx - .5, cy - .5) * 1.4 : PT.hash(i, j, sd + 13);
+        const th = (dir * .5 + PT.noise2(cx * 5, cy * 9, sd + 17) * .3 + PT.hash(i, j, sd + 19) * .2) * (1 - win), l = (q - th) / win;
+        const src = l < .5 ? A : B;
+        if (l <= 0 || l >= 1) g.drawImage(l <= 0 ? A : B, x * sc, y * sc, w * sc, (h + ov) * sc, x, y, w + ov, h + ov);
+        else {
+          const m = Math.sin(Math.PI * l), hold = Math.floor(step / 2), dx = Math.round((PT.hash(j, Math.floor(i / 6), sd + 23) - .5 + (PT.hash(i, j + hold * 31, sd + 29) - .5) * .5) * 2 * p.drift * m * W * .45 / bw) * bw;
+          const sx = PT.clamp(x + dx, 0, W - w);
+          if (PT.hash(i, j, sd + 37) < p.smear) g.drawImage(src, sx * sc, y * sc, 1, h * sc, x, y, w + ov, h + ov);
+          else g.drawImage(src, sx * sc, y * sc, w * sc, (h + ov) * sc, x, y, w + ov, h + ov);
+        }
+        i += run;
+      }
+    }
+  },
+});
+
+PT.register({
+  id: 'tracker', name: 'Tracker',
+  params: [
+    { key: 'rows', label: 'Rows of words', type: 'int', min: 1, max: 6, def: 2 },
+    { key: 'cuts', label: 'Word changes', type: 'int', min: 1, max: 6, def: 3 },
+    { key: 'n', label: 'Boxes', type: 'int', min: 2, max: 40, def: 16 },
+    { key: 'size', label: 'Box size', type: 'range', min: 0.03, max: 0.35, step: 0.005, def: 0.14 },
+    { key: 'inside', label: 'In the box', type: 'select', options: [['mix', 'Mixed'], ['line', 'Outline'], ['neg', 'Negative'], ['zoom', 'Zoom']], def: 'mix' },
+    { key: 'lives', label: 'Jumps per loop', type: 'int', min: 1, max: 8, def: 3 },
+    { key: 'links', label: 'Links', type: 'bool', def: true },
+    { key: 'nums', label: 'Coordinates', type: 'bool', def: true },
+    { key: 'kind', label: 'Distortion', type: 'select', options: DIST.slice(1), def: 'wave' },
+    { key: 'amt', label: 'Strength', type: 'range', min: 0, max: 1, step: 0.01, def: 0.5 },
+  ],
+  draw(g, e) {
+    const { W, H, t, p, min } = e, S = e.S, sc = density(g), sd = S.seed, c = S.colors;
+    const words = e.words.filter(Boolean), R = p.rows, st = Math.floor(t * p.cuts) % p.cuts, cu = t * p.cuts % 1, cut = Math.max(0, 1 - Math.min(cu, 1 - cu) / .09);
+    /* the words themselves, set to the full post and distorted */
+    const raw = off(0, W, H, sc), pad = min * .035, rh = (H - pad) / R, glyphs = [];
+    for (let i = 0; i < R; i++) {
+      const w = words[(st * R + i) % words.length], ch = [...w];
+      fillWord(raw, w, pad, pad + i * rh, W - pad * 2, rh - pad, S.colorMode === 'random' || S.colorMode === 'cycle' ? c[[0, 0, 2][i % 3]] : c[0]);
+      const ws = ch.map(x => PT.m(x).w), sum = ws.reduce((a, b) => a + b, 0) || 1; let x = pad;
+      ch.forEach((_, j) => { const ww = ws[j] / sum * (W - pad * 2); glyphs.push([x, pad + i * rh, ww, rh - pad]); x += ww; });
+    }
+    const fr = off(1, W, H, sc);
+    for (let i = 0; i < R; i++) cut > 0 ? distort(fr, raw.canvas, sc, 0, pad / 2 + i * rh, W, rh, i % 2 ? 'blocks' : 'tear', .9, cut, t, sd + i * 7) : distort(fr, raw.canvas, sc, 0, pad / 2 + i * rh, W, rh, p.kind, p.amt * (p.kind === 'wave' ? .4 : 1), p.kind === 'wave' ? 1 : burst(t, 2, i * .37), t, sd + i * 7);
+    g.drawImage(fr.canvas, 0, 0, W, H);
+    /* boxes: each sits on a part of a letter, drifts a little, then jumps to another; the jumps are spread over the loop */
+    const box = i => {
+      const v = t * p.lives + i / p.n, k = Math.floor(v), l = v - k, h = (a) => PT.hash(i, PT.mod(k, p.lives) * 97 + a, sd + 200), q = glyphs[Math.floor(PT.mod(i * .618034 + PT.hash(PT.mod(k, p.lives), 1, sd), 1) * glyphs.length)];
+      const w = min * p.size * (.35 + 1.1 * h(2)), hh = min * p.size * (.5 + 1.6 * h(3) * h(3)), d = min * .05 * (l - .5);
+      const x = PT.clamp(q[0] + h(4) * q[2] - w / 2 + d * (h(6) - .5) * 2, 4, W - w - 4), y = PT.clamp(q[1] + h(5) * q[3] - hh / 2 + d * (h(7) - .5) * 2, min * .03, H - hh - 4);
+      const on = l < .06 ? (Math.floor(l * 100) % 2 ? .25 : 1) : l > .94 ? .3 : 1; /* it blinks on and fades off */
+      return { x, y, w, h: hh, cx: x + w / 2, cy: y + hh / 2, on, kind: p.inside === 'mix' ? (h(8) < .5 ? 'line' : h(8) < .78 ? 'neg' : 'zoom') : p.inside, grow: PT.smooth(l / .1), dash: h(9) < .2 };
+    };
+    const bs = Array.from({ length: p.n }, (_, i) => box(i)), mono = S.colorMode === 'mono', a1 = mono ? c[0] : c[1];
+    const needNeg = bs.some(b => b.kind === 'neg'); let neg = null;
+    if (needNeg) { const x = off(2, W, H, sc); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(fr.canvas, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = S.bg; x.fillRect(0, 0, x.canvas.width, x.canvas.height); neg = x.canvas; }
+    const lw = Math.max(1, min * .0022); g.lineJoin = 'miter';
+    for (const b of bs) {
+      if (b.kind === 'line') continue;
+      const w = b.w * b.grow, h = b.h, x = b.cx - w / 2; if (w < 1) continue;
+      g.save(); g.beginPath(); g.rect(x, b.y, w, h); g.clip();
+      if (b.kind === 'neg') { g.fillStyle = a1; g.fillRect(x, b.y, w, h); g.drawImage(neg, 0, 0, W, H); }
+      else { g.fillStyle = S.bg; g.fillRect(x, b.y, w, h); g.drawImage(fr.canvas, (b.cx - w / 5) * sc, (b.cy - h / 5) * sc, w / 2.5 * sc, h / 2.5 * sc, x, b.y, w, h); }
+      g.restore();
+    }
+    /* lines on letters and on the ground alike: a thin edge of the ground colour under the accent */
+    const both = (fn) => { g.strokeStyle = S.bg; g.lineWidth = lw * 3; fn(); g.strokeStyle = a1; g.lineWidth = lw; fn(); };
+    if (p.links) bs.forEach((b, i) => { for (const j of i % 3 ? [1] : [1, 2]) { const o = bs[(i + j) % bs.length]; if (o === b || Math.hypot(o.cx - b.cx, o.cy - b.cy) > min * .6) continue; g.globalAlpha = Math.min(b.on, o.on); both(() => { g.beginPath(); g.moveTo(b.cx, b.cy); g.lineTo(o.cx, o.cy); g.stroke(); }); } });
+    const fs = min * .019; g.font = `600 ${fs}px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    for (const b of bs) {
+      const w = b.w * b.grow; g.globalAlpha = b.on;
+      if (b.dash) g.setLineDash([lw * 4, lw * 3]);
+      both(() => g.strokeRect(b.cx - w / 2, b.y, w, b.h)); g.setLineDash([]);
+      both(() => cross(g, b.cx, b.cy, min * .012));
+      if (p.nums) { const s = (b.cx / W).toFixed(2) + ' ' + (b.cy / H).toFixed(2), x = PT.clamp(b.x, 4, W - fs * 5.8); g.fillStyle = S.bg; g.fillRect(x - fs * .15, b.y - fs * 1.25, fs * 5.75, fs * 1.15); g.fillStyle = a1; g.fillText(s, x, b.y - fs * .35); }
+    }
+    g.globalAlpha = 1;
+  },
+});

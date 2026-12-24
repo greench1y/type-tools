@@ -1,4 +1,4 @@
-/* Kinetic Type — the fourteen patterns of Type Patterns, drawn with the loaded font through HarfBuzz.
+/* Kinetic Type — twenty patterns (Type Patterns, two from Type Lab, four of its own), drawn with the loaded font through HarfBuzz.
    Palettes of a ground and three inks; a variable font runs its axis lanes underneath. Seamless loops, PNG or MP4. */
 import { $, esc, clamp, shell, panel, toast, download, canvasBlob, recordMP4, FORMATS, pick, zip } from '../shared/core.js';
 import { PT } from './patterns.js';
@@ -92,7 +92,7 @@ function beats() {
   return parts.length ? parts : [cased(F.family)];
 }
 
-/* ---------- Patterns: the fourteen patterns of Type Patterns, drawn with the loaded font ---------- */
+/* ---------- Patterns, drawn with the loaded font ---------- */
 const PNOTES = {
   mandala: 'Rings of letters with radial symmetry, turning against each other and pulsing.',
   grid: 'Columns and rows breathe; every letter stretches to fill its cell.',
@@ -109,6 +109,10 @@ const PNOTES = {
   flow: 'Words drift over a noise field, leaving a trail of letters.',
   kaleido: 'A sector of running text, mirrored round the centre.',
   echo: 'A trail of copies follows the text round a path (after the old Type Lab).',
+  stack: 'Letters stamped along a path in flat colours, each keeping the axes of the moment it was laid.',
+  modules: 'Words fill a grid of unequal cells; the grid snaps from layout to layout while some cells bend and break.',
+  mosh: 'Rows of words fall apart into blocks and come together as the next words.',
+  tracker: 'Boxes with coordinates hunt over the letters, invert or enlarge what they catch.',
   badge: 'A round emblem: rings of text turning round a big letter in the middle.',
 };
 const patParams = id => { const pt = PT.byId[id], o = {}, sv = (P.pp || {})[id] || {}; for (const q of pt.params) o[q.key] = typeof sv[q.key] === typeof q.def ? sv[q.key] : q.def; return o; };
@@ -143,6 +147,7 @@ function runPat(id, A, T) {
     vm: { A: VA, D: VD },
     ch: i => chars[PT.mod(i, n)], sq: i => seq[PT.mod(i, ns)],
     col: i => pickC(i, n), colq: i => pickC(i, ns),
+    at: T2 => st(0, T2).axes,
     rnd: k => PT.rng(seed * 7919 + (k || 0) * 104729 + 13),
   };
   ctx.save(); ctx.translate(A.x, A.y); ctx.beginPath(); ctx.rect(0, 0, A.w, A.h); ctx.clip();
@@ -257,7 +262,7 @@ function buildPanel() {
       else if (q.type === 'bool') ui.check(g, q.label, get, v => set(q.key, v));
       else ui.seg(g, q.label, q.options, get, v => set(q.key, v));
     }
-    if (['space', 'fall', 'flow', 'flap', 'orbits'].includes(id)) ui.button(g, 'New scatter', () => { P.seed = 1 + Math.floor(Math.random() * 9999); save(); render(t); });
+    if (['space', 'fall', 'flow', 'flap', 'orbits', 'stack', 'modules', 'mosh', 'tracker'].includes(id)) ui.button(g, 'New scatter', () => { P.seed = 1 + Math.floor(Math.random() * 9999); save(); render(t); });
     ui.button(g, 'Defaults', () => { if (P.pp) delete P.pp[id]; save(); buildPanel(); render(t); });
   }
   ui.seg(g, 'Glyphs', [['0', 'Filled'], ['1', 'Outline']], () => P.outline ? '1' : '0', v => P.outline = v === '1');
@@ -367,6 +372,7 @@ function randPat(id) {
       if (id === 'flap' && q.key === 'steps') { lo = 2; hi = 4; }
       if (id === 'flap' && q.key === 'dur') { lo = .55; hi = .85; }
       if (id === 'flap' && q.key === 'turns') hi = 2;
+      if (id === 'stack' && q.key === 'len') lo = .4;
       if (id === 'space' && q.key === 'count') hi = Math.min(hi, 220);
       const v = clamp(q.def + (Math.random() * 2 - 1) * (hi - lo) * .3, lo, hi);
       o[q.key] = q.type === 'int' ? Math.round(v) : Math.round(v / q.step) * q.step;
