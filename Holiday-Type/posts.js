@@ -13,7 +13,7 @@ let cache=new Map(),ends=new Map(),pairs=new Map(),gk='';
 export function setFont(f,axis){const k=f?f.id+JSON.stringify(axis):'';if(k===gk)return;gk=k;F=f;AX=axis;cache=new Map();ends=new Map();pairs=new Map();GR=null}
 const at=w=>{F.setAxes(AX?{[AX.tag]:AX.from+(AX.to-AX.from)*w}:null)};
 /* what stands in when a font lacks a glyph */
-const SUB={'Ж':'XxHh','Ф':'&8BO','^':'AV','~':'SN','|':'Il1','*':'+xXo','&':'8B','[':'(CL',']':')J','+':'tT','.':'oO','@':'aO','-':'_I','>':')VD','<':'(CL','/':'VI','\\':'/VI','?':'2S','!':'1Il','(':'C',')':'D',"'":'.,Il'};
+const SUB={'Ж':'XxHh','Ф':'&8BO','^':'AV','Г':'TF7','~':'SN','|':'Il1','*':'+xXo','&':'8B','[':'(CL',']':')J','+':'tT','.':'oO','@':'aO','-':'_I','>':')VD','<':'(CL','/':'VI','\\':'/VI','?':'2S','!':'1Il','(':'C',')':'D',"'":'.,Il'};
 /* some fonts map a character to an empty glyph: that counts as missing too */
 const inked=c=>F.has(c)&&box(c).some(b=>b[2]>b[0]);
 export const real=c=>inked(c)?c:[...(SUB[c]||'')].find(inked)||[...F.family].find(x=>x!==' '&&inked(x))||'A';
@@ -155,13 +155,16 @@ export const POSTS=[
   const hand=(c,L,a,w)=>{const q=a*Math.PI/180;put(c,w,x+L*.5*Math.sin(q),y-L*.5*Math.cos(q),L,a)};
   hand('|',300,ma,0);hand('I',220,ha,1);put('O',1,x,y,60);
   if(mid>0)ring('*',1,12,x,y,mix(420,500,mid),44*mid,15)}},
-{id:'snowman',name:'Snowman',set:'O ^ . - T',D:5,draw(t){
+{id:'snowman',name:'Snowman',set:'O ^ . - Г',D:5,draw(t){
   const j=130*bump(t,.3,.26),hat=100*bump(t,.36,.24);
   put('O',1,540,968,340,360*seg(t,.05,.4));put('O',1,540,694-j*.3,256,-360*seg(t,.12,.4));
-  const y=490-j;put('O',1,540,y,196);const bl=(t>.74&&t<.78)||(t>.84&&t<.87);
-  for(const s of[-1,1])bl?put('-',1,552+s*20,y,5):put('.',1,552+s*20,y,18);
-  put('^',1,540,y-122-hat,wide('^',190),360*seg(t,.34,.28));
-  for(const s of[-1,1])put('T',bump(t,.2,.5),540+s*214,650-j*.5-40*bump(t,.25,.4),176,s*(62-34*bump(t,.25,.4)))}},
+  const y=490-j;put('O',1,540,y,196);const ex=540+196*hole('O',1).x;const bl=(t>.74&&t<.78)||(t>.84&&t<.87);
+  for(const s of[-1,1])bl?put('-',1,ex+s*20,y,5):put('.',1,ex+s*20,y,18);
+  const hh=Math.min(wide('^',190),150);put('^',1,540,y-82-hh/2-hat,hh,360*seg(t,.34,.28));   // the brim stays on the head, however tall the hat
+  /* arms: a Г held by its foot at the side of the middle ball, bent at the corner, the hand up; it waves during the jump */
+  const G=real('Г'),h=Math.min(178,wide('Г',178)),gw=h*bw(G)/bh(G),R=Math.min(150,128*bw(real('O'))/bh(real('O')));
+  for(const s of[-1,1]){const a=80+15*Math.sin(TAU*3*cl((t-.2)/.5))*bump(t,.2,.5),q=a*Math.PI/180,dx=-gw/2,dy=-h/2;
+    put('Г',bump(t,.2,.5),540+s*(R-10+dx*Math.cos(q)-dy*Math.sin(q)),680-j*.3+dx*Math.sin(q)+dy*Math.cos(q),h,s*a,-s)}}},
 {id:'reindeer',name:'Reindeer',set:'F 0 ( ) O .',D:4,draw(t){
   const g=bump(t,.08,.6);
   for(const s of[-1,1]){put('F',1-g,540+s*(215+14*g),382-14*g,400+36*g,s*(14+6*g),s);put(s<0?'(':')',1,540+s*262,720,150,s*-62)}
