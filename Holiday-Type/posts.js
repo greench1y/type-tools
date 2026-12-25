@@ -1,0 +1,192 @@
+/* Holiday Type — the posts. Every figure is made only of the font's own glyphs: scaled and turned, never distorted.
+   draw(t): t = 0…1 over one loop, t = 0 is the cover frame. w = 0…1 runs the chosen axis From → To (0 and 1 for a static font look the same).
+   The figures live in a 1080 × 1350 box, fitted to the format; full-bleed posts fill E.W × E.H. */
+import { clamp } from '../shared/core.js';
+const TAU=Math.PI*2;
+let X=null,F=null,AX=null;
+/* E: year and greetings from the panel, the size of a full-bleed post, the top edge of the canvas in box units */
+export const E={year:'2027',words:[],W:1080,H:1350,top:0};
+
+/* ---------- glyphs ---------- */
+let cache=new Map(),ends=new Map(),pairs=new Map(),gk='';
+/* axis = {tag, from, to} or null for a static font */
+export function setFont(f,axis){const k=f?f.id+JSON.stringify(axis):'';if(k===gk)return;gk=k;F=f;AX=axis;cache=new Map();ends=new Map();pairs=new Map();GR=null}
+const at=w=>{F.setAxes(AX?{[AX.tag]:AX.from+(AX.to-AX.from)*w}:null)};
+/* what stands in when a font lacks a glyph */
+const SUB={'Ж':'XxHh','Ф':'&8BO','^':'AV','~':'SN','|':'Il1','*':'+xXo','&':'8B','[':'(CL',']':')J','+':'tT','.':'oO','@':'aO','-':'_I','?':'2S','!':'1Il','(':'C',')':'D',"'":'.,Il'};
+export const real=c=>F.has(c)?c:[...(SUB[c]||'')].find(x=>F.has(x))||[...F.family].find(x=>F.has(x)&&x!==' ')||'A';
+const gid=c=>F.meta.gidOf(c);
+/* ink box of a glyph at both ends of the axis, in 1000 units per em */
+function box(c){let b=ends.get(c);if(b)return b;b=[0,1].map(w=>{at(w);const e=F.hb.glyphExtents(gid(c))||{width:0,height:0,xBearing:0,yBearing:0},k=1000/F.upm;
+  return[e.xBearing*k,(e.yBearing+e.height)*k,(e.xBearing+e.width)*k,e.yBearing*k]});ends.set(c,b);return b}
+function shape(c,w){w=AX?Math.round(clamp(w,0,1)*64)/64:0;const k=c+w;let p=cache.get(k);if(p)return p;
+  at(w);const g=gid(c),e=F.hb.glyphExtents(g)||{width:0,height:0,xBearing:0,yBearing:0},u=1000/F.upm;
+  p={p:F.path(g),cx:e.xBearing+e.width/2,cy:e.yBearing+e.height/2};cache.set(k,p);return p}
+/* the size reference is the taller or wider end of the axis, so a figure keeps its size while the weight moves */
+const bh=c=>Math.max(1,...box(c).map(b=>b[3]-b[1])),bw=c=>Math.max(1,...box(c).map(b=>b[2]-b[0]));
+/* a glyph centred on (x, y), h px tall, turned by rot degrees; flip = -1 mirrors it (the reindeer's left antler) */
+function put(c,w,x,y,h,rot=0,flip=1){if(h<=.5)return;c=real(c);const g=shape(c,w),s=h/bh(c)*1000/F.upm;
+  X.save();X.translate(x,y);if(rot)X.rotate(rot*Math.PI/180);X.scale(s*flip,-s);X.translate(-g.cx,-g.cy);X.fill(g.p);X.restore()}
+const wide=(c,wd)=>{c=real(c);return wd*bh(c)/bw(c)};      // the height that gives this width
+/* line: a static font has no light end, so the greetings draw it as an outline */
+function raw(c,w,x,y,fs,line){const g=shape(c,w),k=fs/F.upm;X.save();X.translate(x,y);X.scale(k,-k);if(line){X.strokeStyle=X.fillStyle;X.lineWidth=F.upm*.018;X.stroke(g.p)}else X.fill(g.p);X.restore()}
+/* advance of a letter before the next one, kerning included, in em; between the two ends it is a straight line */
+const NOLIG={liga:0,calt:0,clig:0};
+function adv(a,b,w){const k=a+'\u0000'+b;let v=pairs.get(k);
+  if(!v){v=[0,1].map(q=>{at(q);const s=F.shape(a+b,NOLIG).glyphs;return(s.length===2?s[1].x-s[0].x:s[0].w)/F.upm});pairs.set(k,v)}
+  return v[0]+(v[1]-v[0])*(AX?w:0)}
+const chars=s=>[...String(s)].map(c=>c===' '?c:real(c));
+const tw=(s,w,fs)=>{const l=chars(s);return l.reduce((a,c,i)=>a+adv(c,l[i+1]||'',w),0)*fs};
+function txt(s,w,x,y,fs,al=0){x-=tw(s,w,fs)*al;const l=chars(s);l.forEach((c,i)=>{if(c!==' ')raw(c,w,x,y,fs);x+=adv(c,l[i+1]||'',w)*fs})}
+/* the widest opening across the middle of a glyph, in heights of the glyph: where a figure inside an O sits, and how wide it can be */
+const holes=new Map();
+function hole(c,w){c=real(c);const k=gk+c;let v=holes.get(k);
+  if(!v){const N=400,cn=document.createElement('canvas');cn.width=cn.height=N;const g=cn.getContext('2d',{willReadFrequently:true}),keep=X;X=g;
+    v=[0,1].map(e=>{g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,N,N);g.fillStyle='#000';put(c,e,N/2,N/2,200);
+      const d=g.getImageData(0,N/2,N,1).data;let best=[0,0],last=-1;for(let i=0;i<N;i++)if(d[i*4+3]>127){if(last>=0&&i-last>best[1]-best[0])best=[last,i];last=i}
+      return{x:((best[0]+best[1])/2-N/2)/200,w:(best[1]-best[0])/200}});X=keep;holes.set(k,v)}
+  return{x:v[0].x+(v[1].x-v[0].x)*w,w:v[0].w+(v[1].w-v[0].w)*w}}
+function ring(c,w,n,cx,cy,r,h,off=0,rot=0){for(let i=0;i<n;i++){const a=off+i*360/n,q=a*Math.PI/180;
+  put(c,typeof w=='function'?w(i):w,cx+r*Math.sin(q),cy-r*Math.cos(q),h,a+rot)}}
+
+/* ---------- time ---------- */
+const cl=x=>x<0?0:x>1?1:x,mod=x=>((x%1)+1)%1,mix=(a,b,k)=>a+(b-a)*k;
+const sm=x=>{x=cl(x);return x*x*x*(x*(x*6-15)+10)};
+const seg=(t,a,d)=>sm((t-a)/d);
+const bump=(t,a,d)=>{const x=cl((t-a)/d);return Math.sin(Math.PI*x)**2};
+const back=x=>{x=cl(x)-1;return 1+2.4*x*x*x+1.4*x*x};
+const wave=x=>.5+.5*Math.cos(TAU*x);
+const rnd=n=>mod(Math.sin(n*127.1+11.7)*43758.5453);
+
+/* ---------- greetings: a wall of one size, the tree is only a change of weight ---------- */
+let GR=null;
+function greetings(){
+  const key=[E.W,E.H,E.year,E.words.join('|')].join();if(GR&&GR.key===key)return GR;
+  const fs=54,pitch=53.4,top=24,rows=Math.ceil((E.H-top)/pitch)+1,star=3,trunk=rows-5,body=trunk-star-1,mid=E.W/2;
+  let words=E.words.filter(w=>w.trim()&&F.has(w.replace(/\s/g,'')));if(!words.length)words=[F.family];
+  const tiers=[[30,175],[100,295],[180,420]],p=body/3;
+  const half=r=>{if(r===trunk||r===trunk+1)return 80;const q=(r-star-1)/body*3;if(q<0||q>=3)return 0;
+    const[a,b]=tiers[q|0],s=Math.ceil((q|0)*p),m=Math.ceil(((q|0)+1)*p)-s-1;return a+(b-a)*(m?(r-star-1-s)/m:1)};
+  const g=[],n=words.length,wordAt=q=>words[((q%n)+n)%n];
+  for(let r=0;r<rows;r++){
+    const main=r===star?real('*'):r===trunk||r===trunk+1?E.year:wordAt(r>star?r-1:r),k=r*8+2,side=(from,d)=>{const o=[];let w=0;
+      for(let q=0;w<mid+300&&q<60;q++){const s=wordAt(from+d*q);if(s===main&&n>1)continue;o.push(s);w+=tw(s+' ',0,fs)}return d<0?o.reverse():o};
+    const L=side(k+3,-1).join(' ')+' ',ch=chars(L+main+' '+side(k+4,1).join(' ')),a0=[...L].length,a1=a0+[...main].length,h=half(r);
+    const xs=t=>{const a=ch.map((c,i)=>adv(c,ch[i+1]||'',t[i])*fs),sum=(p,q)=>a.slice(p,q).reduce((s,v)=>s+v,0);let x=mid-sum(a0,a1)/2-sum(0,a0);
+      return a.map(v=>{const o=[x,v];x+=v;return o})};
+    const zero=ch.map(()=>0),A=xs(zero);let t=zero;
+    for(let q=0;q<14;q++){const Z=xs(t);t=t.map((v,i)=>.5*v+.5*(r===star?(i===a0?1:0):h?1-sm((Math.abs(Z[i][0]+Z[i][1]/2-mid)-h+18)/36):0))}
+    t=t.map(v=>v>.5?1:0);const B=xs(t),out=z=>z[0]>E.W+20||z[0]+z[1]<-20;
+    ch.forEach((c,i)=>{if(c!==' '&&!(out(A[i])&&out(B[i])))g.push([c,r,A[i][0],B[i][0],t[i]])});
+  }
+  return GR={key,fs,pitch,top,rows,g};
+}
+
+/* ---------- the posts ---------- */
+export const POSTS=[
+{id:'tree',name:'Tree',set:'* Ж I',D:6,draw(t){
+  const w0=[168,246,346,478,650],kf=Math.min(1,945/w0.reduce((a,w)=>a+wide('Ж',w)*.93,0)),ws=w0.map(w=>w*kf);let y=172;
+  const pop=i=>1-seg(t,.52+.03*i,.1)+(t>.7?back((t-.72-.034*(4-i))/.12):0);
+  put('*',1,540,112,100*pop(-1.6+1),360*seg(t,.06,.4));
+  ws.forEach((wd,i)=>{const h=wide('Ж',wd);put('Ж',1-bump(t,.03+.055*i,.26),540,y+h/2,h*pop(i));y+=h*.93});
+  put('I',1,540,1160,108*pop(4.4))}},
+{id:'snowflake',name:'Snowflake',set:'T Ж * ^ !',D:6,draw(t){
+  const x=540,y=612,a=60*seg(t,.04,.42),b=-60*seg(t,.5,.42),k=bump(t,.02,.46),m=bump(t,.48,.46);
+  ring('T',1-k,6,x,y,176+24*m,224,a);
+  ring('Ж',m,6,x,y,362+18*k,128,b);ring('*',1-m,6,x,y,340+20*k,62,30+b);
+  ring('^',1,6,x,y,462+18*k,36,b);ring('!',k,6,x,y,440,74,30+b);put('*',1,x,y,64,a*6)}},
+{id:'firework',name:'Firework',get set(){return "! ? * ' "+E.year},D:4,draw(t){
+  const p=mod(t+.66),x=540,y=612;
+  const fire=(c,n,off,d,R,h,life,w)=>{const q=cl((p-d)/life);if(q<=0||q>=1)return;
+    ring(c,w??1-q,n,x,y,mix(90,R,1-(1-q)**3),h*Math.min(1,q*5)*(1-sm((q-.72)/.28)),off)};
+  fire('!',12,0,.06,300,170,.82);fire('?',12,15,.12,330,132,.8,0);fire('*',12,0,.16,425,52,.78,1);
+  fire('!',12,15,.2,462,86,.76,0);fire("'",12,0,.24,488,34,.72,1);
+  const s=1+.18*bump(p,.02,.16);const fs=Math.min(90,232/tw(E.year,1,1))*s;txt(E.year,bump(p,0,.96),x,y+fs*.35,fs,.5)}},
+{id:'champagne',name:'Champagne',set:'Y O !',D:4,draw(t){
+  const a=bump(t,.12,.34);
+  for(const s of[-1,1])put('Y',1,540+s*(262-62*a),850-26*a,440,-s*(3+7*a));
+  for(let i=0;i<18;i++){const u=mod(t*(1+i%2)+rnd(i)),s=i%2?1:-1;
+    put('O',rnd(i+40)>.5?1:0,540+s*(262-62*a)+(rnd(i+9)-.5)*300+18*Math.sin(TAU*(u*2+rnd(i))),600-u*540,(26+58*rnd(i+3))*Math.min(1,u*6)*(1-sm((u-.8)/.2)))}
+  const q=cl((t-.28)/.3);if(q>0&&q<1)ring('!',1-q,10,540,560,mix(40,190,1-(1-q)**3),84*Math.min(1,q*5)*(1-sm((q-.6)/.4)),18)}},
+{id:'gift',name:'Gift',set:'Ф [ + ] * & ! ?',D:5,draw(t){
+  const p=mod(t+.42),sh=Math.sin(TAU*p*30)*7*bump(p,0,.14),up=seg(p,.12,.1)-seg(p,.8,.1),hop=-34*bump(p,.1,.16);
+  put('[',1,328+sh,868+hop,440);put(']',1,752+sh,868+hop,440);put('+',1,540+sh,868+hop,360);
+  put('Ф',1,540+sh,560+hop-330*up,190,360*up);
+  [...'*&Ж!?*T&2*'].forEach((c,i)=>{const u=cl((p-.14-.014*i)/.62);if(u<=0||u>=1)return;
+    const s=i%2?1:-1,v=s*(.42+.6*rnd(i+3)),x=540+v*440*(1-(1-u)**2.2)*(1-sm((u-.7)/.3));
+    put(c,i%3?1:0,x,650-4*u*(1-u)*(110+170*rnd(i+5)),(76+40*rnd(i))*Math.min(1,u*6,(1-u)*7),360*s*sm(u))})}},
+{id:'baubles',name:'Baubles',set:'. O @ Ж Ф',D:6,draw(t){
+  [[195,430,'@'],[540,850,'Ж'],[885,600,'Ф']].forEach(([x,y1,c],i)=>{
+    const k=1-seg(t,.52+.04*i,.14)+(t>.7?back((t-.72-.05*i)/.18):0),y=mix(E.top-220,y1,k),w=1-bump(t,.04+.07*i,.38),top=y-126;
+    for(let s=top-44;s>E.top-40;s-=24)put('.',1,x,s,9);
+    put('O',1,x,top-14,38);put('O',w,x,y,246);const q=hole('O',w),d=246*q.w*.8,a=360*seg(t,.04+.07*i,.4);
+    put(c,1-w,x+246*q.x,y,Math.min(wide(c,d),d),a)})}},
+{id:'wreath',name:'Wreath',set:'S * Ф',D:6,draw(t){
+  const x=540,y=612;ring('S',i=>wave((i+2*t)/18-t),18,x,y,382,146,40*t);
+  ring('*',i=>wave((i-2*t)/12+t),12,x,y,252,54,-60*t);put('Ф',wave(t*2),x,y,mix(170,190,wave(t*2)))}},
+{id:'countdown',name:'Countdown',get set(){return '3 2 1 '+E.year+' *'},D:4,draw(t){
+  if(t<.4){const u=t/.4,w=wave(u);const fs=Math.min(620,940/tw(E.year,1,1));txt(E.year,w,540,640+fs*.35,fs,.5);
+    for(let i=0;i<7;i++)for(const s of[-1,1])put('*',1-w,540+(i-3)*146,640+s*(290+110*wave(u+.5)),66,s*360*sm(u));return}
+  const n=Math.min(2,Math.floor((t-.4)/.2)),u=(t-.4)/.2-n;put('321'[n],sm(u*1.5),540,628,930*mix(.9,1,sm(u*2)))}},
+{id:'year',name:'New year',set:'0–9',D:5,bleed:true,draw(t){
+  const y=/^\d{4}$/.test(E.year)?E.year:'2027',o=String(y-1).padStart(4,'0'),row=E.W>E.H*1.3,cw=E.W/(row?4:2),ch=E.H/(row?1:2),h=Math.min(ch*.83,cw*1.04);
+  [...y].forEach((n,i)=>{const d=(n-o[i]+10)%10,v=+n+(10-d)*seg(t,(d?.3:.2+.04*i),d?.32:.36)+d*seg(t,.76,.14),c=row?i:i%2,q0=row?0:i>>1;
+    X.save();X.beginPath();X.rect(c*cw,q0*ch,cw,ch);X.clip();const f=Math.floor(v+1e-9),q=v-f,w=d?1:1-bump(t,.02+.03*i,.9);
+    for(const[e,dy]of[[f,-q],[f+1,1-q]])put(String(e%10),w,c*cw+cw/2,q0*ch+ch/2+dy*ch,h);X.restore()})}},
+{id:'clock',name:'Midnight',set:'1 2 3 | I O',D:8,draw(t){
+  const x=540,y=612,h=-3*seg(t,.14,.26)+3*seg(t,.44,.5),ha=h*30,ma=h*360,mid=bump(mod(t+.12),0,.26);
+  for(let i=1;i<=12;i++){const q=i*30,a=q*Math.PI/180,d=Math.abs(((q-ha)%360+540)%360-180),w=Math.max(mid,1-cl(d/26));
+    const fs=118+34*w;txt(String(i),w,x+398*Math.sin(a),y-398*Math.cos(a)+fs*.35,fs,.5)}
+  const hand=(c,L,a,w)=>{const q=a*Math.PI/180;put(c,w,x+L*.5*Math.sin(q),y-L*.5*Math.cos(q),L,a)};
+  hand('|',300,ma,0);hand('I',220,ha,1);put('O',1,x,y,60);
+  if(mid>0)ring('*',1,12,x,y,mix(420,500,mid),44*mid,15)}},
+{id:'snowman',name:'Snowman',set:'O ^ . - T',D:5,draw(t){
+  const j=130*bump(t,.3,.26),hat=100*bump(t,.36,.24);
+  put('O',1,540,968,340,360*seg(t,.05,.4));put('O',1,540,694-j*.3,256,-360*seg(t,.12,.4));
+  const y=490-j;put('O',1,540,y,196);const bl=(t>.74&&t<.78)||(t>.84&&t<.87);
+  for(const s of[-1,1])bl?put('-',1,552+s*20,y,5):put('.',1,552+s*20,y,18);
+  put('^',1,540,y-122-hat,wide('^',190),360*seg(t,.34,.28));
+  for(const s of[-1,1])put('T',bump(t,.2,.5),540+s*214,650-j*.5-40*bump(t,.25,.4),176,s*(62-34*bump(t,.25,.4)))}},
+{id:'reindeer',name:'Reindeer',set:'F 0 ( ) O .',D:4,draw(t){
+  const g=bump(t,.08,.6);
+  for(const s of[-1,1]){put('F',1-g,540+s*(215+14*g),382-14*g,400+36*g,s*(14+6*g),s);put(s<0?'(':')',1,540+s*262,720,150,s*-62)}
+  put('0',0,540,830,480);const bl=t>.8&&t<.86;
+  for(const s of[-1,1])bl?put('-',1,540+s*72,735,10):put('.',1,540+s*72,735,40);
+  put('O',1,540,945,130+34*bump(t,.1,.3)+34*bump(t,.4,.3),360*seg(t,.1,.6))}},
+{id:'candles',name:'Candles',set:'| ~',D:8,draw(t){
+  const p=mod(t+.5);[[195,470],[425,570],[655,510],[885,400]].forEach(([x,h],i)=>{
+    const on=back((p-.06-.1*i)/.07)*(p>.06+.1*i?1:0)*(1-seg(p,.86+.02*i,.05)),top=1130-h;
+    put('|',.12+.88*cl(on),x,1130-h/2,h);
+    /* the flame: ~ standing on its end; it flickers in length, weight and lean */
+    const f=1+.09*Math.sin(TAU*(t*13+i*.37))+.06*Math.sin(TAU*(t*21+i*.6)),L=185*f*on;
+    put('~',.72+.28*Math.sin(TAU*(t*9+i*.29)),x,top-20-L/2,wide('~',L),90+6*Math.sin(TAU*(t*7+i*.41)))})}},
+{id:'garland',name:'Garland',set:'~ O 0 * !',D:4,bleed:true,draw(t){
+  const L=270;for(let r=0;r*270<E.H+60;r++){const y=70+r*270,d=r%2?-1:1,cs=['O*','!0','*Ж','0!','&O'][r%5];
+    for(let i=-3;i*L<E.W+3*L;i++){const x=i*L+d*t*2*L+(r%2?135:0);put('~',1,x,y,wide('~',L*1.02));
+      const e=((i%2)+2)%2,w=sm(.5+1.6*Math.cos(TAU*(t*2+e*.5+r*.25)));put(cs[e],w,x,y+132,mix(104,124,w))}}}},
+{id:'snowfall',name:'Snowfall',set:'* Ж T',D:6,bleed:true,draw(t){
+  const n=Math.round(42*E.W*E.H/(1080*1350));for(let i=0;i<n;i++){const big=rnd(i+2),h=mix(34,190,big**2.2),k=big>.72?2:1;
+    put('*ЖT*'[i%4],i%3?0:1,((i*.381966+.07)%1)*E.W+24*Math.sin(TAU*(t+rnd(i))),mod(rnd(i+7)+t*k)*(E.H+260)-130,h,360*rnd(i+4)+360*t*(i%2?1:-1))}}},
+{id:'mandala',name:'Mandala',set:'* T Ж S Ф ! & K',D:6,bleed:true,draw(t){
+  const mx=E.W/2,my=E.H/2;put('*',1,mx,my,74,360*t);
+  [['T',8,122,104],['!',16,212,70],['S',18,300,92],['Ж',14,404,92],['?',30,502,84],['Ф',18,600,92],['&',30,706,104],['*',36,808,74],['S',44,912,104],['Ж',40,1020,96],['T',44,1130,120]].forEach(([c,n,r,h],k)=>r-h<Math.hypot(mx,my)&&
+    ring(c,wave(k/8-t),n,mx,my,r,h,(k%2?-1:1)*360/n*(k<3?1:2)*t))}},
+{id:'blizzard',name:'Blizzard',set:'* Ж',D:4,bleed:true,draw(t){
+  const N=15,R=Math.hypot(E.W,E.H)/2*1.14;for(let a=0;a<8;a++)for(let i=0;i<N;i++){const u=(i+t)/N,r=R*u**1.7,q=(a*45+u*250)*Math.PI/180;
+    put(a%2?'Ж':'*',a%4<2?1:0,E.W/2+r*Math.sin(q),E.H/2-r*Math.cos(q),(a%2?165:130)*u**1.35,a*45+u*610)}}},
+{id:'greetings',name:'Greetings',set:'',D:8,bleed:true,draw(t){
+  const G=greetings(),n=G.rows;for(const[c,r,x0,x1,b]of G.g){
+    const k=1-seg(t,.4+.16*(n-r)/n,.12)+seg(t,.62+.28*(n-r)/n,.1);raw(c,b*k,mix(x0,x1,k),G.top+r*G.pitch,G.fs,!AX&&b*k<.5)}}},
+];
+
+/* one frame into ctx, a canvas of pw × ph px */
+export function drawPost(ctx,id,t,pw,ph,o){
+  const p=POSTS.find(x=>x.id===id)||POSTS[0];X=ctx;t=t>=1?t-1:t;
+  X.setTransform(1,0,0,1,0,0);X.fillStyle=o.bg;X.fillRect(0,0,pw,ph);X.fillStyle=o.ink;
+  const u=Math.min(pw,ph)/1080;                              // px per unit of the post
+  E.W=pw/u;E.H=ph/u;
+  if(p.bleed){E.top=0;X.setTransform(u,0,0,u,0,0);p.draw(t);return}
+  const s=Math.min(pw/1080,ph/1350);E.top=-(ph/s-1350)/2;
+  X.setTransform(s,0,0,s,(pw-1080*s)/2,(ph-1350*s)/2);p.draw(t);
+  if(o.frame){X.setTransform(u,0,0,u,0,0);txt(p.set,0,60,E.H-56,42);txt(F.family,0,E.W-60,E.H-56,42,1)}
+}
