@@ -13,8 +13,10 @@ let cache=new Map(),ends=new Map(),pairs=new Map(),gk='';
 export function setFont(f,axis){const k=f?f.id+JSON.stringify(axis):'';if(k===gk)return;gk=k;F=f;AX=axis;cache=new Map();ends=new Map();pairs=new Map();GR=null}
 const at=w=>{F.setAxes(AX?{[AX.tag]:AX.from+(AX.to-AX.from)*w}:null)};
 /* what stands in when a font lacks a glyph */
-const SUB={'Ж':'XxHh','Ф':'&8BO','^':'AV','~':'SN','|':'Il1','*':'+xXo','&':'8B','[':'(CL',']':')J','+':'tT','.':'oO','@':'aO','-':'_I','?':'2S','!':'1Il','(':'C',')':'D',"'":'.,Il'};
-export const real=c=>F.has(c)?c:[...(SUB[c]||'')].find(x=>F.has(x))||[...F.family].find(x=>F.has(x)&&x!==' ')||'A';
+const SUB={'Ж':'XxHh','Ф':'&8BO','^':'AV','~':'SN','|':'Il1','*':'+xXo','&':'8B','[':'(CL',']':')J','+':'tT','.':'oO','@':'aO','-':'_I','>':')VD','<':'(CL','/':'VI','\\':'/VI','?':'2S','!':'1Il','(':'C',')':'D',"'":'.,Il'};
+/* some fonts map a character to an empty glyph: that counts as missing too */
+const inked=c=>F.has(c)&&box(c).some(b=>b[2]>b[0]);
+export const real=c=>inked(c)?c:[...(SUB[c]||'')].find(inked)||[...F.family].find(x=>x!==' '&&inked(x))||'A';
 const gid=c=>F.meta.gidOf(c);
 /* ink box of a glyph at both ends of the axis, in 1000 units per em */
 function box(c){let b=ends.get(c);if(b)return b;b=[0,1].map(w=>{at(w);const e=F.hb.glyphExtents(gid(c))||{width:0,height:0,xBearing:0,yBearing:0},k=1000/F.upm;
@@ -81,6 +83,19 @@ function greetings(){
   }
   return GR={key,fs,pitch,top,rows,g};
 }
+
+/* ---------- ugly sweater: every row is knitted from its own glyph or pair ---------- */
+const KNIT=['>','\\','[]','/\\','+','*','Ж','<','/','O','()','\\/','+','Ф','*','>','[]','\\','/\\'];
+const SW={pitch:41,top:262,neck:3,rib:3};
+/* the rows as pieces [chars, x from, x to, y, row, heavy]: the collar, the body with two sleeves, the ribbed cuffs and hem */
+function sweater(){const o=[],{pitch,top,neck,rib}=SW,n=KNIT.length,B=278;
+  o.push(['|',-118,118,top-(neck+1)/2*pitch,1,1]);
+  KNIT.forEach((c,r)=>{const y=top+r*pitch,R=r+neck,hv=r%2?0:1,half=[190,248][r]||B;o.push([c,-half,half,y,R,hv]);
+    if(r<2)return;const k=(r-2)/(n-3),a=B+10+62*Math.max(0,k-.12),b=B+118+100*k,cuff=r>=n-3;if(cuff&&r!==n-2)return;   // the cuff is one row of tall bars
+    
+    for(const s of[-1,1])o.push([cuff?'|':c,s<0?-b:a,s<0?-a:b,y,R,cuff?1:hv])});
+  o.push(['|',-B,B,top+(n+(rib-1)/2)*pitch,neck+n+1,1]);
+  return o}
 
 /* ---------- the posts ---------- */
 export const POSTS=[
@@ -153,6 +168,14 @@ export const POSTS=[
   put('0',0,540,830,480);const bl=t>.8&&t<.86;
   for(const s of[-1,1])bl?put('-',1,540+s*72,735,10):put('.',1,540+s*72,735,40);
   put('O',1,540,945,130+34*bump(t,.1,.3)+34*bump(t,.4,.3),360*seg(t,.1,.6))}},
+{id:'sweater',name:'Ugly sweater',set:'> \\ [ ] / + * Ж O ( ) Ф |',D:6,draw(t){
+  const P=sweater(),N=SW.neck+KNIT.length+SW.rib,H=34;
+  for(const[cs,a,b,y,r,hv]of P){const g=[...cs],hs=g.map(c=>Math.min(H,wide(c,H*1.5))),st=cs==='|'?23:g.reduce((v,c,i)=>v+hs[i]*bw(real(c))/bh(real(c)),0)/g.length+7;
+    const L=g.length,n=Math.max(1,Math.floor((b-a)/st/L+.12))*L,d=(b-a)/n;
+    for(let i=0;i<n;i++){const x=a+(i+.5)*d,u=(r+(r%2?.5-x/860:.5+x/860))/N;            // u: where the yarn is, row after row, back and forth
+      const k=1-seg(t,.5+.2*(1-u),.025)+back((t-.74-.2*u)/.04);if(k<=.01)continue;
+      const f=bump(t,.02+.12*(r/N)+.1*(x/860+.5),.24),w=cs==='|'?(i%2?0:1):hv?1-f:f;    // a diagonal wave swaps light and heavy
+      put(g[i%L],w,540+x,y,(cs==='|'?SW.pitch*3-7:hs[i%L])*k)}}}},
 {id:'candles',name:'Candles',set:'| ~',D:8,draw(t){
   const p=mod(t+.5);[[195,470],[425,570],[655,510],[885,400]].forEach(([x,h],i)=>{
     const on=back((p-.06-.1*i)/.07)*(p>.06+.1*i?1:0)*(1-seg(p,.86+.02*i,.05)),top=1130-h;
