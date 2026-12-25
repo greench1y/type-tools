@@ -18,7 +18,7 @@ kbd{font:11px/1 system-ui;color:#a3a39c;border:1px solid var(--rule);border-radi
 
 /* bar */
 .bar{display:flex;align-items:stretch;min-height:58px;position:relative;z-index:5;flex:none}
-.fontpick{all:unset;display:flex;align-items:center;gap:10px;padding:0 18px;cursor:pointer;width:auto;max-width:min(460px,45vw);flex:none} /* as wide as the font's name */
+.fontpick{all:unset;display:flex;align-items:center;gap:10px;padding:0 18px;cursor:pointer;width:auto;max-width:min(460px,45vw);flex:0 1 auto;min-width:110px} /* as wide as the font's name */
 .fontpick:hover{background:#dededa}
 .fontpick:focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
 .fp-name{font-size:24px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
