@@ -4,8 +4,9 @@
 import { clamp } from '../shared/core.js';
 const TAU=Math.PI*2;
 let X=null,F=null,AX=null;
-/* E: year and greetings from the panel, the size of a full-bleed post, the top edge of the canvas in box units */
-export const E={year:'2027',words:[],W:1080,H:1350,top:0};
+let HALO=false,BG='#fff';   // HALO: glyphs are drawn as a ground-coloured margin that keeps the snow off their outlines
+/* E: year and greetings from the panel, the size of a full-bleed post, the top and left edges of the canvas in box units */
+export const E={year:'2027',words:[],W:1080,H:1350,top:0,left:0};
 
 /* ---------- glyphs ---------- */
 let cache=new Map(),ends=new Map(),pairs=new Map(),gk='';
@@ -28,7 +29,8 @@ function shape(c,w){w=AX?Math.round(clamp(w,0,1)*64)/64:0;const k=c+w;let p=cach
 const bh=c=>Math.max(1,...box(c).map(b=>b[3]-b[1])),bw=c=>Math.max(1,...box(c).map(b=>b[2]-b[0]));
 /* a glyph centred on (x, y), h px tall, turned by rot degrees; flip = -1 mirrors it (the reindeer's left antler) */
 function set(c,w,x,y,h,rot=0,flip=1){if(h<=.5)return;c=real(c);const g=shape(c,w),s=h/bh(c)*1000/F.upm;
-  X.save();X.translate(x,y);if(rot)X.rotate(rot*Math.PI/180);X.scale(s*flip,-s);X.translate(-g.cx,-g.cy);X.fill(g.p);X.restore()}
+  X.save();X.translate(x,y);if(rot)X.rotate(rot*Math.PI/180);X.scale(s*flip,-s);X.translate(-g.cx,-g.cy);
+  if(HALO){X.fillStyle=X.strokeStyle=BG;X.lineJoin='round';X.lineWidth=18/s;X.stroke(g.p)}X.fill(g.p);X.restore()}
 const aspect=c=>{c=real(c);return bw(c)/bh(c)};
 /* Every figure is composed for glyphs of these proportions (width / height). A wider letter is made smaller until it fits the same box,
    so an extended font can not run off the post or into its neighbours. set() draws at the exact height, put() fits first. */
@@ -49,11 +51,11 @@ function txt(s,w,x,y,fs,al=0){x-=tw(s,w,fs)*al;const l=chars(s);l.forEach((c,i)=
 /* the widest opening across the middle of a glyph, in heights of the glyph: where a figure inside an O sits, and how wide it can be; a and z = its top and bottom */
 const holes=new Map();
 function hole(c,w){c=real(c);const k=gk+c;let v=holes.get(k);
-  if(!v){const N=400,cn=document.createElement('canvas');cn.width=cn.height=N;const g=cn.getContext('2d',{willReadFrequently:true}),keep=X;X=g;
+  if(!v){const halo=HALO;HALO=false;const N=400,cn=document.createElement('canvas');cn.width=cn.height=N;const g=cn.getContext('2d',{willReadFrequently:true}),keep=X;X=g;
     v=[0,1].map(e=>{g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,N,N);g.fillStyle='#000';set(c,e,N/2,N/2,200);
       const d=g.getImageData(0,N/2,N,1).data;let best=[0,0],last=-1;for(let i=0;i<N;i++)if(d[i*4+3]>127){if(last>=0&&i-last>best[1]-best[0])best=[last,i];last=i}
       const u=g.getImageData(Math.min(N-1,Math.round((best[0]+best[1])/2)),0,1,N).data;let a=N/2,z=N/2;while(a>0&&u[a*4+3]<128)a--;while(z<N-1&&u[z*4+3]<128)z++;
-      return{x:((best[0]+best[1])/2-N/2)/200,w:(best[1]-best[0])/200,a:(a-N/2)/200,z:(z-N/2)/200}});X=keep;holes.set(k,v)}
+      return{x:((best[0]+best[1])/2-N/2)/200,w:(best[1]-best[0])/200,a:(a-N/2)/200,z:(z-N/2)/200}});X=keep;HALO=halo;holes.set(k,v)}
   const m=k=>v[0][k]+(v[1][k]-v[0][k])*w;return{x:m('x'),w:m('w'),a:m('a'),z:m('z')}}
 function ring(c,w,n,cx,cy,r,h,off=0,rot=0){for(let i=0;i<n;i++){const a=off+i*360/n,q=a*Math.PI/180;
   put(c,typeof w=='function'?w(i):w,cx+r*Math.sin(q),cy-r*Math.cos(q),h,a+rot)}}
@@ -66,6 +68,17 @@ const bump=(t,a,d)=>{const x=cl((t-a)/d);return Math.sin(Math.PI*x)**2};
 const back=x=>{x=cl(x)-1;return 1+2.4*x*x*x+1.4*x*x};
 const wave=x=>.5+.5*Math.cos(TAU*x);
 const rnd=n=>mod(Math.sin(n*127.1+11.7)*43758.5453);
+
+/* snow made of full stops, floating behind a figure. The flakes of a lane share one winding path, m of them spread along it; in a loop each
+   one only drifts to the place of the next, so the snow is slow and still seamless. Along the path they hover, slide off and swing sideways.
+   clear(x, y) = 0…1, how much of a flake is left there (0 keeps it off a face); full = a full-bleed post: edge to edge, no caption to stop at */
+const drift=r=>u=>{const f=u=>u+.55*Math.sin(TAU*(3*u+r(2)))/(TAU*3)+.4*Math.sin(TAU*(7*u+r(3)))/(TAU*7);return f(u)-f(0)};   // 0…1, never backwards, now hovering, now sliding
+function snow(t,clear,full){const left=full?0:E.left,W=full?E.W:1080-2*left,top=full?-30:E.top-30,H=full?E.H+90:1350-2*E.top-90,lanes=Math.round((full?9:14)*W/1080);
+  for(let i=0;i<lanes;i++){const r=k=>rnd(i*13+k),m=Math.max(3,Math.round((4+3*r(1))*H/1290));
+    const fall=drift(r);
+    for(let k=0;k<m;k++){const u=mod((k+t)/m+r(4)),v=fall(u);
+      const x=left+mod(i*.618034+.13)*W+70*Math.sin(TAU*(2*u+r(5)))+38*Math.sin(TAU*(5*u+r(6))),y=top+v*H;
+      put('.',1,x,y,mix(full?10:5,full?24:13,(.5+.5*Math.sin(TAU*(u+r(7))))**2)*(1-sm((v-.94)/.06))*(clear?clear(x,y):1))}}}
 
 /* ---------- greetings: a wall of one size, the tree is only a change of weight ---------- */
 let GR=null;
@@ -106,7 +119,8 @@ function sweater(){const o=[],{pitch,top,neck,rib}=SW,n=KNIT.length,B=278;
 
 /* ---------- the posts ---------- */
 export const POSTS=[
-{id:'tree',name:'Tree',set:'* Ж I',D:6,draw(t){
+{id:'tree',name:'Tree',set:'* Ж I .',D:6,draw(t){
+  if(!HALO){snow(t);HALO=true;this.draw(t);HALO=false}
   const w0=[168,246,346,478,650],kf=Math.min(1,945/w0.reduce((a,w)=>a+wide('Ж',w)*.93,0)),ws=w0.map(w=>w*kf);
   const all=ws.reduce((a,w)=>a+wide('Ж',w)*.93,0),dy=Math.max(0,(918-all)/2);let y=172+dy;
   const pop=i=>1-seg(t,.52+.03*i,.1)+(t>.7?back((t-.72-.034*(4-i))/.12):0);
@@ -167,6 +181,8 @@ export const POSTS=[
   /* three balls stacked from the ground up, whatever the proportions of the O */
   const j=130*bump(t,.3,.26),hat=100*bump(t,.36,.24),A=aspect('O'),z=Math.min(1,760/(340*A)),roll=(a,d)=>A>1.5?14*Math.sin(TAU*seg(t,a,d)):360*seg(t,a,d),a1=roll(.05,.4),a2=-roll(.12,.4);   // a very wide O only rocks
   const y1=1138-170*z,y2=y1-274*z-j*.3,y=y1-478*z-j,hd=196*z;
+  const off=(x,Y,cy,h)=>sm((Math.hypot((x-540)/(h*z*A/2+14),(Y-cy)/(h*z/2+14))-1)/.1);
+  if(!HALO){snow(t,(x,Y)=>off(x,Y,y1,340)*off(x,Y,y2,256)*off(x,Y,y,196));HALO=true;this.draw(t);HALO=false}
   set('O',1,540,y1,340*z,a1);set('O',1,540,y2,256*z,a2);set('O',1,540,y,hd);
   const q0=hole('O',1),ex=540+hd*q0.x,e=Math.min(20,hd*q0.w*.26),bl=(t>.74&&t<.78)||(t>.84&&t<.87);
   for(const s of[-1,1])bl?set('-',1,ex+s*e,y,Math.min(5,wide('-',e*1.6))):put('.',1,ex+s*e,y,Math.min(18,e*1.1));
@@ -203,9 +219,15 @@ export const POSTS=[
   const L=270;for(let r=0;r*270<E.H+60;r++){const y=70+r*270,d=r%2?-1:1,cs=['O*','!0','*Ж','0!','&O'][r%5];
     for(let i=-3;i*L<E.W+3*L;i++){const x=i*L+d*t*2*L+(r%2?135:0);set('~',1,x,y,wide('~',L*1.02));
       const e=((i%2)+2)%2,w=sm(.5+1.6*Math.cos(TAU*(t*2+e*.5+r*.25)));put(cs[e],w,x,y+132,mix(104,124,w))}}}},
-{id:'snowfall',name:'Snowfall',set:'* Ж T',D:6,bleed:true,draw(t){
-  const n=Math.round(42*E.W*E.H/(1080*1350));for(let i=0;i<n;i++){const big=rnd(i+2),h=mix(34,190,big**2.2),k=big>.72?2:1;
-    put('*ЖT*'[i%4],i%3?0:1,((i*.381966+.07)%1)*E.W+24*Math.sin(TAU*(t+rnd(i))),mod(rnd(i+7)+t*k)*(E.H+260)-130,h,360*rnd(i+4)+360*t*(i%2?1:-1))}}},
+{id:'snowfall',name:'Snowfall',set:'* Ж T .',D:6,bleed:true,draw(t){
+  snow(t,null,true);                                        // a few slow dots behind the letters
+  /* the letters float like the dots, in lanes; the nearer (bigger) ones go faster and pass in front, with a margin of ground around them */
+  const n=Math.round(19*E.W/1080),L=[];
+  for(let i=0;i<n;i++){const c='*ЖT*TЖ'[i%6];L.push({i,c,h:mix(36,215,mod(i*.618034+.36)**2.4)*(c==='*'?.55:1)})}
+  L.sort((a,b)=>b.h-a.h).forEach((l,q)=>l.x=mod(q*.618034+.2)*E.W);
+  for(const{i,c,h,x}of L.reverse()){const r=k=>rnd(i*17+k+400),m=Math.max(2,Math.round((h>90?2:3)*E.H/1350)),fall=drift(r),dir=i%2?1:-1;
+    for(let k=0;k<m;k++){const u=mod((k+t)/m+r(4)),a=[c,i%4===1||i%9===2?1:0,x+72*Math.sin(TAU*(2*u+r(5)))+36*Math.sin(TAU*(5*u+r(6))),-150+fall(u)*(E.H+300),h,360*(r(7)+dir*u)+28*Math.sin(TAU*(3*u+r(8)))];
+      HALO=true;put(...a);HALO=false;put(...a)}}}},
 {id:'mandala',name:'Mandala',set:'* T Ж S Ф ! & K',D:6,bleed:true,draw(t){
   const mx=E.W/2,my=E.H/2;put('*',1,mx,my,74,360*t);
   [['T',8,122,104],['!',16,212,70],['S',18,300,92],['Ж',14,404,92],['?',30,502,84],['Ф',18,600,92],['&',30,706,104],['*',36,808,74],['S',44,912,104],['Ж',40,1020,96],['T',44,1130,120]].forEach(([c,n,r,h],k)=>r-h<Math.hypot(mx,my)&&
@@ -221,11 +243,11 @@ export const POSTS=[
 /* one frame into ctx, a canvas of pw × ph px */
 export function drawPost(ctx,id,t,pw,ph,o){
   const p=POSTS.find(x=>x.id===id)||POSTS[0];X=ctx;t=t>=1?t-1:t;
-  X.setTransform(1,0,0,1,0,0);X.fillStyle=o.bg;X.fillRect(0,0,pw,ph);X.fillStyle=o.ink;
+  X.setTransform(1,0,0,1,0,0);X.fillStyle=BG=o.bg;X.fillRect(0,0,pw,ph);X.fillStyle=o.ink;
   const u=Math.min(pw,ph)/1080;                              // px per unit of the post
   E.W=pw/u;E.H=ph/u;
   if(p.bleed){E.top=0;X.setTransform(u,0,0,u,0,0);p.draw(t);return}
-  const s=Math.min(pw/1080,ph/1350);E.top=-(ph/s-1350)/2;
+  const s=Math.min(pw/1080,ph/1350);E.top=-(ph/s-1350)/2;E.left=-(pw/s-1080)/2;
   X.setTransform(s,0,0,s,(pw-1080*s)/2,(ph-1350*s)/2);p.draw(t);
   if(o.frame){X.setTransform(u,0,0,u,0,0);const cf=Math.min(42,42*(E.W-170)/(tw(p.set,0,42)+tw(F.family,0,42)));txt(p.set,0,60,E.H-56,cf);txt(F.family,0,E.W-60,E.H-56,cf,1)}
 }
