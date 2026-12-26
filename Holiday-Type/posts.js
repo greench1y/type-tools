@@ -14,7 +14,7 @@ let cache=new Map(),ends=new Map(),pairs=new Map(),gk='';
 export function setFont(f,axis){const k=f?f.id+JSON.stringify(axis):'';if(k===gk)return;gk=k;F=f;AX=axis;cache=new Map();ends=new Map();pairs=new Map();GR=null}
 const at=w=>{F.setAxes(AX?{[AX.tag]:AX.from+(AX.to-AX.from)*w}:null)};
 /* what stands in when a font lacks a glyph */
-const SUB={'Ж':'XxHh','Ф':'&8BO','^':'AV','Г':'TF7','~':'SN','|':'Il1','*':'+xXo','&':'8B','[':'(CL',']':')J','+':'tT','.':'oO','@':'aO','-':'_I','>':')VD','<':'(CL','/':'VI','\\':'/VI','?':'2S','!':'1Il','(':'C',')':'D',"'":'.,Il'};
+const SUB={'%':'8B0','Ж':'XxHh','Ф':'&8BO','^':'AV','Г':'TF7','~':'SN','|':'Il1','*':'+xXo','&':'8B','[':'(CL',']':')J','+':'tT','.':'oO','@':'aO','-':'_I','>':')VD','<':'(CL','/':'VI','\\':'/VI','?':'2S','!':'1Il','(':'C',')':'D',"'":'.,Il'};
 /* some fonts map a character to an empty glyph: that counts as missing too */
 const inked=c=>F.has(c)&&box(c).some(b=>b[2]>b[0]);
 export const real=c=>inked(c)?c:[...(SUB[c]||'')].find(inked)||[...F.family].find(x=>x!==' '&&inked(x))||'A';
@@ -132,26 +132,39 @@ export const POSTS=[
   ring('T',1-k,6,x,y,176+24*m,224,a);
   ring('Ж',m,6,x,y,362+18*k,128,b);ring('*',1-m,6,x,y,340+20*k,62,30+b);
   ring('^',1,6,x,y,462+18*k,36,b);ring('!',k,6,x,y,440,74,30+b);put('*',1,x,y,64,a*6)}},
-{id:'firework',name:'Firework',get set(){return "! ? * ' "+E.year},D:4,draw(t){
-  const p=mod(t+.66),x=540,y=612;
+{id:'firework',name:'Firework',set:"! ? * ' .",D:5.5,draw(t){
+  /* a rocket ! climbs with a tail of sparks (0 … UP) and the burst opens right out of it; the cover is the open burst */
+  const UP=.3,g=mod(t+.767),p=.06+.9*(g-UP)/(1-UP),x=540,y=612,foot=1350-E.top+110;
+  const at=e=>{const k=cl(e/UP);return[x+16*Math.sin(TAU*2.5*k)*(1-k),mix(foot,y,1-(1-k)**2.2)]};
+  for(let i=0;i<26;i++){const e=UP*(i+.5)/26,a=(g-e)/(.09+.1*rnd(i+3));if(a<=0||a>=1)continue;
+    const[sx,sy]=at(e);put('.',1,sx+(rnd(i+8)-.5)*90*a,sy+75+130*a*a,mix(12,30,rnd(i+21))*(1-a))}
+  if(g<UP+.012){const[rx,ry]=at(g);put('!',1,rx,ry,170*(1-sm((g-UP+.012)/.024)))}
   const fire=(c,n,off,d,R,h,life,w)=>{const q=cl((p-d)/life);if(q<=0||q>=1)return;
-    ring(c,w??1-q,n,x,y,mix(90,R,1-(1-q)**3),h*Math.min(1,q*5)*(1-sm((q-.72)/.28)),off)};
+    ring(c,w??1-q,n,x,y,mix(24,R,1-(1-q)**3),h*Math.min(1,q*5)*(1-sm((q-.72)/.28)),off)};
   fire('!',12,0,.06,300,170,.82);fire('?',12,15,.12,330,132,.8,0);fire('*',12,0,.16,425,52,.78,1);
-  fire('!',12,15,.2,462,86,.76,0);fire("'",12,0,.24,488,34,.72,1);
-  const s=1+.18*bump(p,.02,.16);const fs=Math.min(90,232/tw(E.year,1,1))*s;txt(E.year,bump(p,0,.96),x,y+fs*.35,fs,.5)}},
+  fire('!',12,15,.2,462,86,.76,0);fire("'",12,0,.24,488,34,.72,1)}},
 {id:'champagne',name:'Champagne',set:'Y O !',D:4,draw(t){
   const a=bump(t,.12,.34),H=fit('Y',440),rim=1070-H;   // the glasses stand on one line, the bubbles start at the rim
   for(const s of[-1,1])put('Y',1,540+s*(262-62*a),1070-H/2-26*a,440,-s*(3+7*a));
   for(let i=0;i<18;i++){const u=mod(t*(1+i%2)+rnd(i)),s=i%2?1:-1;
     put('O',rnd(i+40)>.5?1:0,540+s*(262-62*a)+(rnd(i+9)-.5)*300+18*Math.sin(TAU*(u*2+rnd(i))),rim-30-u*(rim-90),(26+58*rnd(i+3))*Math.min(1,u*6)*(1-sm((u-.8)/.2)))}
   const q=cl((t-.28)/.3);if(q>0&&q<1)ring('!',1-q,10,540,rim-70,mix(40,190,1-(1-q)**3),84*Math.min(1,q*5)*(1-sm((q-.6)/.4)),18)}},
-{id:'gift',name:'Gift',set:'Ф [ + ] * & ! ?',D:5,draw(t){
-  const p=mod(t+.42),sh=Math.sin(TAU*p*30)*7*bump(p,0,.14),up=seg(p,.12,.1)-seg(p,.8,.1),hop=-34*bump(p,.1,.16);
-  put('[',1,328+sh,868+hop,440);put(']',1,752+sh,868+hop,440);put('+',1,540+sh,868+hop,360);
-  put('Ф',1,540+sh,560+hop-330*up,190,360*up);
-  [...'*&Ж!?*T&2*'].forEach((c,i)=>{const u=cl((p-.14-.014*i)/.62);if(u<=0||u>=1)return;
-    const s=i%2?1:-1,v=s*(.42+.6*rnd(i+3)),x=540+v*440*(1-(1-u)**2.2)*(1-sm((u-.7)/.3));
-    put(c,i%3?1:0,x,650-4*u*(1-u)*(110+170*rnd(i+5)),(76+40*rnd(i))*Math.min(1,u*6,(1-u)*7),360*s*sm(u))})}},
+{id:'gift',name:'Gift',set:'Ф [ + ] 4U <3',D:6,draw(t){
+  /* an open box slides in, 4U <3 drops into it sign by sign (the lower row first), the sides close, the ribbon + and the bow Ф go on, the gift slides off;
+     the next box follows, so the loop has no seam. The cover is the finished gift */
+  const g=mod(t+.8),side=E.W/2+420,IN=.12,T=i=>.13+.08*i,FL=.14;
+  const bx=540-side*(1-seg(g,0,IN))+side*cl((g-.9)/.1)**2.2;
+  const shut=seg(g,.6,.08),land=[0,1,2,3].reduce((a,i)=>a+bump(g,T(i)+FL-.01,.05),0);
+  const y=868+10*land+16*bump(g,.755,.06)-30*bump(g,.81,.08),half=212+62*(1-shut);
+  put('[',1,bx-half,y,440);put(']',1,bx+half,y,440);
+  /* one type size for the four signs, as big as the open box allows */
+  const gap=22,H4=bh(real('4')),rows=[['<','3'],['4','U']],sum=v=>v.reduce((a,c)=>a+bw(real(c))/H4,0),h=Math.min(168,(330-gap)/Math.max(...rows.map(sum)));
+  rows.flat().forEach((c,i)=>{const row=rows[i>>1],w=row.map(c=>bw(real(c))/H4*h),dx=i%2?(w[0]+gap)/2:-(w[1]+gap)/2,dy=(i<2?1:-1)*(h+gap)/2;
+    const u=cl((g-T(i))/FL);if(u<=0||shut>=1)return;
+    const q=i%2?1:-1,k=1-seg(g,.59,.07);
+    set(c,1,mix(540+q*330,bx+dx*k,1-(1-u)**2),mix(E.top-140,y+dy*k,u**1.8),bh(real(c))/H4*h*k,q*300*(1-u))});
+  if(g>.64)put('+',1,bx,y,360*back((g-.64)/.08));
+  if(g>.69){const u=cl((g-.69)/.07);put('Ф',1,bx,mix(E.top-140,y-308,u**1.8),190,-40*(1-u))}}},
 {id:'baubles',name:'Baubles',set:'. O @ Ж Ф',D:6,draw(t){
   [[195,430,'@'],[540,850,'Ж'],[885,600,'Ф']].forEach(([x,y1,c],i)=>{
     const k=1-seg(t,.52+.04*i,.14)+(t>.7?back((t-.72-.05*i)/.18):0),y=mix(E.top-220,y1,k),w=1-bump(t,.04+.07*i,.38),H=Math.min(246,310/aspect('O')),top=y-H/2-3;
@@ -209,12 +222,26 @@ export const POSTS=[
       const f=bump(t,.02+.12*(r/N)+.1*(x/860+.5),.24),w=cs==='|'?(i%2?0:1):hv?1-f:f;    // a diagonal wave swaps light and heavy
       set(g[i%L],w,540+x,y,(cs==='|'?SW.pitch*3-7:hs[i%L])*k)}}}},
 {id:'candles',name:'Candles',set:'| ~',D:8,draw(t){
-  const p=mod(t+.5);[[195,470],[425,570],[655,510],[885,400]].forEach(([x,h],i)=>{
-    const on=back((p-.06-.1*i)/.07)*(p>.06+.1*i?1:0)*(1-seg(p,.86+.02*i,.05)),top=1130-h;
-    set('|',.12+.88*cl(on),x,1130-h/2,h);
+  /* tiers of candles, staggered; one is lit in the middle and the fire runs outwards until all burn, then they go out the same way */
+  const p=mod(t+.5),W=1080-2*E.left,n=Math.max(4,Math.round(W/142)),step=(W-2*88)/(n-.5),m=Math.max(3,Math.floor((E.H-110)/365));
+  for(let r=0;r<m;r++){const base=795+365*(r-(m-1)/2);for(let k=0;k<n;k++){
+    const i=r*31+k,x=E.left+88+step*(k+(r%2?.5:0)),h=175+62*rnd(i*3+5),d=Math.min(1,Math.hypot((x-540)/W*1.6,(base-795)/900)),a=.05+.3*d+.03*rnd(i+9);
+    const on=p>a?back((p-a)/.05)*(1-seg(p,.84+.08*d,.05)):0,top=base-h;
+    set('|',.05+.95*cl(on),x,base-h/2,h);
     /* the flame: ~ standing on its end; it flickers in length, weight and lean */
-    const f=1+.09*Math.sin(TAU*(t*13+i*.37))+.06*Math.sin(TAU*(t*21+i*.6)),L=185*f*on;
-    set('~',.72+.28*Math.sin(TAU*(t*9+i*.29)),x,top-20-L/2,wide('~',L),90+6*Math.sin(TAU*(t*7+i*.41)))})}},
+    const v=rnd(i*7+1),L=112*on*(1+.1*Math.sin(TAU*(t*13+v))+.06*Math.sin(TAU*(t*21+v*3)));
+    if(L>1)set('~',.76+.24*Math.sin(TAU*(t*9+v*2)),x,top-13-L/2,wide('~',L),90+7*Math.sin(TAU*(t*7+v*5)))}}}},
+{id:'hanukkah',name:'Hanukkah',set:'( | ^ ~',D:9,draw(t){
+  /* a hanukkiah: four nested ( lying on their backs, eight candles and the taller shamash. The shamash burns first,
+     then the eight are lit one after another, from the left; the cover has all nine burning */
+  const p=mod(t+.8),cup=600,step=106,foot=1150,arc=k=>2*step*k+30;
+  const flame=(x,y,on,i)=>{const L=118*on*(1+.09*Math.sin(TAU*(t*14+i*.37))+.06*Math.sin(TAU*(t*23+i*.6)));
+    if(L>1)set('~',.76+.24*Math.sin(TAU*(t*10+i*.29)),x,y-15-L/2,wide('~',L),90+6*Math.sin(TAU*(t*8+i*.41)))};
+  const candle=(x,base,h,a,i)=>{const on=p>a?back((p-a)/.04)*(1-seg(p,.93+.005*i,.03)):0;set('|',.05+.95*cl(on),x,base-h/2,h);flame(x,base-h,on,i)};
+  for(let k=4;k>0;k--){const h=arc(k),a=['(',.62-.13*k,540,cup+h*aspect('(')/2,h,-90];HALO=true;set(...a);HALO=false;set(...a)}   // the bigger, the lighter, with a gap between: the branches stay apart
+  const hf=Math.min(230,wide('^',330)),st=foot-hf*.8-520;set('|',1,540,520+st/2,st);set('^',1,540,foot-hf/2,hf);
+  candle(540,500,200,.03,8);
+  for(let i=0;i<8;i++){const k=i<4?i-4:i-3;candle(540+step*k,cup-22,165,.13+.065*i,i)}}},
 {id:'garland',name:'Garland',set:'~ O 0 * !',D:4,bleed:true,draw(t){
   const L=270;for(let r=0;r*270<E.H+60;r++){const y=70+r*270,d=r%2?-1:1,cs=['O*','!0','*Ж','0!','&O'][r%5];
     for(let i=-3;i*L<E.W+3*L;i++){const x=i*L+d*t*2*L+(r%2?135:0);set('~',1,x,y,wide('~',L*1.02));

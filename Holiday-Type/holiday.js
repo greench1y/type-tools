@@ -72,7 +72,7 @@ function buildPanel() {
   let g = ui.group('Text');
   ui.text(g, 'Year', () => P.year, v => P.year = v, 1, '2027');
   ui.text(g, 'Greetings, one per line', () => P.words, v => P.words = v, 6);
-  ui.note(g, 'Year: Firework, Countdown, New year and Greetings. A greeting with characters the font lacks is left out.');
+  ui.note(g, 'Year: Countdown, New year and Greetings. A greeting with characters the font lacks is left out.');
   ui.check(g, 'Glyphs and font name at the bottom', () => P.frame, v => P.frame = v);
 
   const a = axis();
