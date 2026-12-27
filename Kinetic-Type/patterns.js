@@ -1042,8 +1042,6 @@ const DIST = [['mix', 'Mixed'], ['wave', 'Wave'], ['tear', 'Tear'], ['blocks', '
 const kindFor = (k, h) => k === 'mix' ? ['wave', 'tear', 'blocks', 'wave', 'teeth', 'none'][Math.floor(h * 6)] : k;
 /* 0 most of the time, a rounded burst n times a loop */
 const burst = (t, n, o) => { const u = PT.mod(t * n + o, 1); return u < .4 ? Math.pow(Math.sin(Math.PI * u / .4), 1.5) : 0; };
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-const cross = (g, x, y, r) => { g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke(); };
 const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); return .3 * c[0] + .59 * c[1] + .11 * c[2]; };
 
 PT.register({
@@ -1114,7 +1112,6 @@ PT.register({
     { key: 'amt', label: 'Strength', type: 'range', min: 0, max: 1, step: 0.01, def: 0.55 },
     { key: 'empty', label: 'Empty cells', type: 'range', min: 0, max: 0.6, step: 0.01, def: 0.14 },
     { key: 'solid', label: 'Filled cells', type: 'range', min: 0, max: 1, step: 0.01, def: 0.25 },
-    { key: 'marks', label: 'Grid marks', type: 'bool', def: true },
   ],
   draw(g, e) {
     const { W, H, t, p, min } = e, S = e.S, sc = density(g), sd = S.seed;
@@ -1146,28 +1143,20 @@ PT.register({
     e.store.cells.forEach((q, i) => {
       const x = X[q.x] + gap, y = Y[q.y] + gap, w = X[q.x + q.sx] - X[q.x] - gap * 2, h = Y[q.y + q.sy] - Y[q.y] - gap * 2;
       if (w < 2 || h < 2) return;
-      if (PT.hash(i, role, sd + 71) < p.empty) { jobs.push({ x, y, w, h }); return; }
+      if (PT.hash(i, role, sd + 71) < p.empty) return;
       const ink = S.colorMode === 'cycle' ? S.colors[[0, 1, 0, 2, 0][(i + role) % 5]] : S.colorMode === 'first' ? S.colors[(i + role * 3) % e.store.cells.length === 0 ? 1 : 0] : S.colorMode === 'random' ? S.colors[Math.floor(PT.hash(i, role, sd + 3) * 3)] : S.colors[0];
       const solid = PT.hash(i, role, sd + 73) < p.solid, kind = kindFor(p.kind, PT.hash(i, role, sd + 77));
       const pad = kind === 'wave' ? Math.min(w, h) * p.amt * .08 : 0, in2 = solid ? Math.min(w, h) * .05 : 0;
       fillWord(c, q.word, x + pad + in2, y + in2, w - (pad + in2) * 2, h - in2 * 2, solid ? S.bg : ink);
       jobs.push({ x, y, w, h, solid: solid && ink, kind, i });
     });
-    const r = min * .008; g.lineWidth = Math.max(1, min * .0012);
     for (const j of jobs) {
-      if (!j.kind) {
-        if (!p.marks) continue;
-        g.strokeStyle = g.fillStyle = S.colors[0]; const cx = j.x + j.w / 2, cy = j.y + j.h / 2; cross(g, cx, cy, r * 1.4);
-        if (j.w > min * .2 && j.h > min * .05) { g.font = `500 ${min * .015}px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(`X ${Math.round(cx / W * 1080)}  Y ${Math.round(cy / H * 1350)}`, cx + r * 2.4, cy - r * .5); }
-        continue;
-      }
       g.save(); g.beginPath(); g.rect(j.x, j.y, j.w, j.h); g.clip();
       if (j.solid) { g.fillStyle = j.solid; g.fillRect(j.x, j.y, j.w, j.h); }
       const env = Math.max(burst(t, 1 + j.i % 2, PT.hash(j.i, 9, sd)), .6 * Math.sin(Math.PI * z));
       distort(g, c.canvas, sc, j.x, j.y, j.w, j.h, j.kind, p.amt, env, t, sd + j.i * 17);
       g.restore();
     }
-    if (p.marks) { g.strokeStyle = S.colors[0]; g.globalAlpha = .55; for (const x of X) for (const y of Y) cross(g, x, y, r); g.globalAlpha = 1; }
   },
 });
 
@@ -1218,16 +1207,14 @@ PT.register({
 });
 
 PT.register({
-  id: 'tracker', name: 'Tracker',
+  id: 'tracker', name: 'Windows',
   params: [
     { key: 'rows', label: 'Rows of words', type: 'int', min: 1, max: 6, def: 2 },
     { key: 'cuts', label: 'Word changes', type: 'int', min: 1, max: 6, def: 3 },
-    { key: 'n', label: 'Boxes', type: 'int', min: 2, max: 40, def: 16 },
-    { key: 'size', label: 'Box size', type: 'range', min: 0.03, max: 0.35, step: 0.005, def: 0.14 },
-    { key: 'inside', label: 'In the box', type: 'select', options: [['mix', 'Mixed'], ['line', 'Outline'], ['neg', 'Negative'], ['zoom', 'Zoom']], def: 'mix' },
+    { key: 'n', label: 'Windows', type: 'int', min: 2, max: 40, def: 14 },
+    { key: 'size', label: 'Window size', type: 'range', min: 0.03, max: 0.5, step: 0.005, def: 0.22 },
+    { key: 'win', label: 'In the window', type: 'select', options: [['mix', 'Mixed'], ['color', 'Colour'], ['letter', 'Whole letter'], ['flip', 'Mirror']], def: 'mix' },
     { key: 'lives', label: 'Jumps per loop', type: 'int', min: 1, max: 8, def: 3 },
-    { key: 'links', label: 'Links', type: 'bool', def: true },
-    { key: 'nums', label: 'Coordinates', type: 'bool', def: true },
     { key: 'kind', label: 'Distortion', type: 'select', options: DIST.slice(1), def: 'wave' },
     { key: 'amt', label: 'Strength', type: 'range', min: 0, max: 1, step: 0.01, def: 0.5 },
   ],
@@ -1235,47 +1222,352 @@ PT.register({
     const { W, H, t, p, min } = e, S = e.S, sc = density(g), sd = S.seed, c = S.colors;
     const words = e.words.filter(Boolean), R = p.rows, st = Math.floor(t * p.cuts) % p.cuts, cu = t * p.cuts % 1, cut = Math.max(0, 1 - Math.min(cu, 1 - cu) / .09);
     /* the words themselves, set to the full post and distorted */
-    const raw = off(0, W, H, sc), pad = min * .035, rh = (H - pad) / R, glyphs = [];
-    for (let i = 0; i < R; i++) {
-      const w = words[(st * R + i) % words.length], ch = [...w];
-      fillWord(raw, w, pad, pad + i * rh, W - pad * 2, rh - pad, S.colorMode === 'random' || S.colorMode === 'cycle' ? c[[0, 0, 2][i % 3]] : c[0]);
-      const ws = ch.map(x => PT.m(x).w), sum = ws.reduce((a, b) => a + b, 0) || 1; let x = pad;
-      ch.forEach((_, j) => { const ww = ws[j] / sum * (W - pad * 2); glyphs.push([x, pad + i * rh, ww, rh - pad]); x += ww; });
-    }
+    const pad = min * .035, rh = (H - pad) / R, glyphs = [], row = i => words[(st * R + i) % words.length];
+    const raw = off(0, W, H, sc);
+    for (let i = 0; i < R; i++) fillWord(raw, row(i), pad, pad + i * rh, W - pad * 2, rh - pad, S.colorMode === 'random' || S.colorMode === 'cycle' ? c[[0, 0, 2][i % 3]] : c[0]);
+    for (let i = 0; i < R; i++) { const ch = [...row(i)], ws = ch.map(x => PT.m(x).w), sum = ws.reduce((a, b) => a + b, 0) || 1; let x = pad; ch.forEach((a, n) => { const ww = ws[n] / sum * (W - pad * 2); glyphs.push([x, pad + i * rh, ww, rh - pad, a]); x += ww; }); }
     const fr = off(1, W, H, sc);
     for (let i = 0; i < R; i++) cut > 0 ? distort(fr, raw.canvas, sc, 0, pad / 2 + i * rh, W, rh, i % 2 ? 'blocks' : 'tear', .9, cut, t, sd + i * 7) : distort(fr, raw.canvas, sc, 0, pad / 2 + i * rh, W, rh, p.kind, p.amt * (p.kind === 'wave' ? .4 : 1), p.kind === 'wave' ? 1 : burst(t, 2, i * .37), t, sd + i * 7);
     g.drawImage(fr.canvas, 0, 0, W, H);
-    /* boxes: each sits on a part of a letter, drifts a little, then jumps to another; the jumps are spread over the loop */
-    const box = i => {
-      const v = t * p.lives + i / p.n, k = Math.floor(v), l = v - k, h = (a) => PT.hash(i, PT.mod(k, p.lives) * 97 + a, sd + 200), q = glyphs[Math.floor(PT.mod(i * .618034 + PT.hash(PT.mod(k, p.lives), 1, sd), 1) * glyphs.length)];
-      const w = min * p.size * (.35 + 1.1 * h(2)), hh = min * p.size * (.5 + 1.6 * h(3) * h(3)), d = min * .05 * (l - .5);
-      const x = PT.clamp(q[0] + h(4) * q[2] - w / 2 + d * (h(6) - .5) * 2, 4, W - w - 4), y = PT.clamp(q[1] + h(5) * q[3] - hh / 2 + d * (h(7) - .5) * 2, min * .03, H - hh - 4);
-      const on = l < .06 ? (Math.floor(l * 100) % 2 ? .25 : 1) : l > .94 ? .3 : 1; /* it blinks on and fades off */
-      return { x, y, w, h: hh, cx: x + w / 2, cy: y + hh / 2, on, kind: p.inside === 'mix' ? (h(8) < .5 ? 'line' : h(8) < .78 ? 'neg' : 'zoom') : p.inside, grow: PT.smooth(l / .1), dash: h(9) < .2 };
-    };
-    const bs = Array.from({ length: p.n }, (_, i) => box(i)), mono = S.colorMode === 'mono', a1 = mono ? c[0] : c[1];
-    const needNeg = bs.some(b => b.kind === 'neg'); let neg = null;
-    if (needNeg) { const x = off(2, W, H, sc); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(fr.canvas, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = S.bg; x.fillRect(0, 0, x.canvas.width, x.canvas.height); neg = x.canvas; }
-    const lw = Math.max(1, min * .0022); g.lineJoin = 'miter';
-    for (const b of bs) {
-      if (b.kind === 'line') continue;
-      const w = b.w * b.grow, h = b.h, x = b.cx - w / 2; if (w < 1) continue;
-      g.save(); g.beginPath(); g.rect(x, b.y, w, h); g.clip();
-      if (b.kind === 'neg') { g.fillStyle = a1; g.fillRect(x, b.y, w, h); g.drawImage(neg, 0, 0, W, H); }
-      else { g.fillStyle = S.bg; g.fillRect(x, b.y, w, h); g.drawImage(fr.canvas, (b.cx - w / 5) * sc, (b.cy - h / 5) * sc, w / 2.5 * sc, h / 2.5 * sc, x, b.y, w, h); }
+    /* windows: each opens on a part of a letter, drifts a little, then jumps to another. Only the letters change in it:
+       another ink, one whole letter or a mirror. Never a magnified part: it turns into plain rectangles. No frames, marks or labels (user 2026-12-27) */
+    const mono = S.colorMode === 'mono', acc = mono ? c[0] : c[1];
+    const x2 = off(2, W, H, sc); x2.setTransform(1, 0, 0, 1, 0, 0); x2.drawImage(fr.canvas, 0, 0); x2.globalCompositeOperation = 'source-in'; x2.fillStyle = acc; x2.fillRect(0, 0, x2.canvas.width, x2.canvas.height);
+    for (let i = 0; i < p.n; i++) {
+      const v = t * p.lives + i / p.n, k = Math.floor(v), l = v - k, h = a => PT.hash(i, PT.mod(k, p.lives) * 97 + a, sd + 200), q = glyphs[Math.floor(PT.mod(i * .618034 + PT.hash(PT.mod(k, p.lives), 1, sd), 1) * glyphs.length)];
+      const w0 = min * p.size * (.5 + 1.1 * h(2)), hh = min * p.size * (.4 + 1.3 * h(3) * h(3)), d = min * .05 * (l - .5);
+      const cx = PT.clamp(q[0] + h(4) * q[2] + d * (h(6) - .5) * 2, w0 / 2, Math.max(w0 / 2, W - w0 / 2)), cy = PT.clamp(q[1] + h(5) * q[3] + d * (h(7) - .5) * 2, hh / 2, Math.max(hh / 2, H - hh / 2));
+      const w = w0 * PT.smooth(l / .08) * PT.smooth((1 - l) / .08); if (w < 1) continue;
+      const kind = p.win !== 'mix' ? p.win : mono ? (h(8) < .6 ? 'letter' : 'flip') : h(8) < .4 ? 'color' : h(8) < .8 ? 'letter' : 'flip', ink = h(9) < .6 ? acc : null;
+      g.save(); g.beginPath(); g.rect(cx - w / 2, cy - hh / 2, w, hh); g.clip(); g.fillStyle = S.bg; g.fillRect(cx - w / 2, cy - hh / 2, w, hh);
+      if (kind === 'letter') { const o = min * .006; fillWord(g, q[4], cx - w / 2 + o, cy - hh / 2 + o, w - o * 2, hh - o * 2, ink || c[0]); }
+      else { if (kind === 'flip') { g.translate(cx * 2, 0); g.scale(-1, 1); } g.drawImage(kind === 'color' || ink ? x2.canvas : fr.canvas, 0, 0, W, H); }
       g.restore();
     }
-    /* lines on letters and on the ground alike: a thin edge of the ground colour under the accent */
-    const both = (fn) => { g.strokeStyle = S.bg; g.lineWidth = lw * 3; fn(); g.strokeStyle = a1; g.lineWidth = lw; fn(); };
-    if (p.links) bs.forEach((b, i) => { for (const j of i % 3 ? [1] : [1, 2]) { const o = bs[(i + j) % bs.length]; if (o === b || Math.hypot(o.cx - b.cx, o.cy - b.cy) > min * .6) continue; g.globalAlpha = Math.min(b.on, o.on); both(() => { g.beginPath(); g.moveTo(b.cx, b.cy); g.lineTo(o.cx, o.cy); g.stroke(); }); } });
-    const fs = min * .019; g.font = `600 ${fs}px ${MONO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    for (const b of bs) {
-      const w = b.w * b.grow; g.globalAlpha = b.on;
-      if (b.dash) g.setLineDash([lw * 4, lw * 3]);
-      both(() => g.strokeRect(b.cx - w / 2, b.y, w, b.h)); g.setLineDash([]);
-      both(() => cross(g, b.cx, b.cy, min * .012));
-      if (p.nums) { const s = (b.cx / W).toFixed(2) + ' ' + (b.cy / H).toFixed(2), x = PT.clamp(b.x, 4, W - fs * 5.8); g.fillStyle = S.bg; g.fillRect(x - fs * .15, b.y - fs * 1.25, fs * 5.75, fs * 1.15); g.fillStyle = a1; g.fillText(s, x, b.y - fs * .35); }
+  },
+});
+
+/* ---- Details (user's reference, 2026-12-27): a grid of close-ups; in every cell the camera travels over a letter, then the next letter pushes in ---- */
+/* where to look: a small raster of the glyph with running sums of its ink and of its bends (curves and joints, not straight edges) */
+function inkMap(ch) {
+  const m = PT.m(ch), w = Math.max(4, Math.ceil(m.l + m.r)), h = Math.max(4, Math.ceil(m.a + m.d));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#000'; PT.put(x, ch, m.l, m.a, 1);
+  const d = x.getImageData(0, 0, w, h).data, on = (i, j) => i >= 0 && j >= 0 && i < w && j < h && d[(j * w + i) * 4 + 3] > 127 ? 1 : 0;
+  const W1 = w + 1, ink = new Float32Array(W1 * (h + 1)), bend = new Float32Array(W1 * (h + 1));
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const a = on(i, j), b = on(i + 1, j), e = on(i, j + 1), f = on(i + 1, j + 1), s = a + b + e + f, q = (j + 1) * W1 + i + 1;
+    ink[q] = a + ink[q - 1] + ink[q - W1] - ink[q - W1 - 1];
+    bend[q] = (s === 1 || s === 3 || (s === 2 && a === f) ? 1 : 0) + bend[q - 1] + bend[q - W1] - bend[q - W1 - 1];
+  }
+  const sum = (t, x0, y0, x1, y1) => { const X = v => PT.clamp(Math.round(v), 0, w), Y = v => PT.clamp(Math.round(v), 0, h); return t[Y(y1) * W1 + X(x1)] - t[Y(y0) * W1 + X(x1)] - t[Y(y1) * W1 + X(x0)] + t[Y(y0) * W1 + X(x0)]; };
+  return { w, h, ink: (...a) => sum(ink, ...a), bend: (...a) => sum(bend, ...a) };
+}
+const ALPHABET = Array.from('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&?');
+
+PT.register({
+  id: 'details', name: 'Details',
+  params: [
+    { key: 'cols', label: 'Columns', type: 'int', min: 1, max: 8, def: 4 },
+    { key: 'rows', label: 'Rows', type: 'int', min: 1, max: 10, def: 5 },
+    { key: 'from', label: 'Letters', type: 'select', options: [['all', 'Whole alphabet'], ['text', 'My text']], def: 'all' },
+    { key: 'zoom', label: 'Zoom', type: 'range', min: 0.8, max: 6, step: 0.05, def: 1.9 },
+    { key: 'vary', label: 'Zoom contrast', type: 'range', min: 0, max: 1, step: 0.01, def: 0.35 },
+    { key: 'shots', label: 'Shots per loop', type: 'int', min: 1, max: 8, def: 3 },
+    { key: 'stay', label: 'Stay on the letter', type: 'range', min: 0, max: 1, step: 0.01, def: 0.5 },
+    { key: 'drift', label: 'Drift', type: 'range', min: 0, max: 1, step: 0.01, def: 0.3 },
+    { key: 'order', label: 'Order', type: 'select', options: [['random', 'Random'], ['wave', 'Diagonal'], ['same', 'Together']], def: 'random' },
+    { key: 'solid', label: 'Coloured cells', type: 'range', min: 0, max: 1, step: 0.01, def: 0.35 },
+  ],
+  draw(g, e) {
+    const { W, H, t, p } = e, S = e.S, sd = S.seed, c = S.colors, f = PT.cur.font, keepAxes = PT.cur.axes, K = p.shots, N = p.cols * p.rows;
+    /* cells stand edge to edge: no gaps, no borders (user 2026-12-27) */
+    const cw = W / p.cols, chh = H / p.rows;
+    if (cw < 2 || chh < 2) return;
+    const base = Math.sqrt(cw * chh) * p.zoom;
+    if (!e.store.plan || e.store.font !== f) {
+      const pool = (p.from === 'all' ? ALPHABET : [...new Set(e.chars)]).filter(q => q.trim() && f.meta.gidOf(q)), maps = {}, r = e.rnd(9);
+      const deck = []; const deal = () => { if (!deck.length) { deck.push(...pool); for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } } return deck.pop(); };
+      e.store.font = f;
+      /* a letter is looked at in several states of the axes; a view has to be good in all of them */
+      const look = ch => { const list = (keepAxes ? [0, .17, .33, .5, .75] : [0]).map(q => { if (keepAxes) PT.cur.axes = e.at(q); f.setAxes(PT.cur.axes); return inkMap(ch); });
+        return { list, size: Math.max(20, list.reduce((a, M) => a + Math.sqrt(M.w * M.h), 0) / list.length) }; };
+      e.store.plan = !pool.length ? [] : Array.from({ length: N }, () => {
+        const shots = [];
+        for (let k = 0; k < K; k++) {
+          const prev = shots[k - 1], same = prev && r() < p.stay, ch = same ? prev.ch : deal(), L = maps[ch] || (maps[ch] = look(ch)), z = same ? prev.z : Math.pow(2, (r() - .5) * 2 * p.vary) / L.size;
+          const w = cw / (base * z), h = chh / (base * z), side = Math.sqrt(w * h), list = [];
+          for (let j = 0; j <= 10; j++) for (let i = 0; i <= 10; i++) {
+            const u = .14 + i * .072, v = .14 + j * .072, far = same ? Math.min(1, Math.hypot(u - prev.u, v - prev.v) * L.size / side) : 0; let s = 9;
+            for (const M of L.list) {
+              const x = u * M.w, y = v * M.h, a = [x - w / 2, y - h / 2, x + w / 2, y + h / 2], i2 = [x - w * .36, y - h * .36, x + w * .36, y + h * .36], cov = M.ink(...a) / (w * h), b = M.bend(...i2);
+              s = Math.min(s, Math.min(1, b / (side * .5)) + Math.min(3, b) * .25 - Math.abs(cov - .48) * 1.6 - (cov < .2 || cov > .85 ? .7 : 0));
+            }
+            list.push({ u, v, s: s + far * .6 });
+          }
+          list.sort((a, b) => b.s - a.s); const b = list[Math.floor(r() * 5)], an = r() * PT.TAU;
+          shots.push({ ch, z, u: b.u, v: b.v, dx: Math.cos(an), dy: Math.sin(an), run: same ? prev.run : k, dir: Math.floor(r() * 4), c1: r(), c2: r(), c3: r() });
+        }
+        return shots;
+      });
     }
-    g.globalAlpha = 1;
+    const mono = S.colorMode === 'mono', all = [S.bg, ...(mono ? [c[0]] : c)];
+    const paint = (s, i) => { /* ground and ink of a shot; they hold while the camera stays on the letter */
+      const own = mono ? c[0] : S.colorMode === 'first' ? (s.c2 < .2 ? c[1] : c[0]) : c[Math.floor(s.c2 * 3)];
+      if (s.c1 >= p.solid) return [S.bg, own];
+      const o = all.filter(q => q !== own).sort((a, b) => Math.abs(lum(b) - lum(own)) - Math.abs(lum(a) - lum(own)));
+      return [own, o[o.length > 2 && s.c3 < .4 && Math.abs(lum(o[1]) - lum(own)) > .3 ? 1 : 0]];
+    };
+    /* edges on whole pixels, or a hairline shows between two cells of one colour */
+    const dens = density(g), snap = v => Math.round(v * dens) / dens;
+    const move = .3, ease = u => u < .5 ? 8 * u ** 4 : 1 - Math.pow(-2 * u + 2, 4) / 2;
+    e.store.plan.forEach((shots, i) => {
+      const cx = i % p.cols, cy = Math.floor(i / p.cols), x = snap(cx * cw), y = snap(cy * chh), x2 = snap((cx + 1) * cw), y2 = snap((cy + 1) * chh);
+      const o = p.order === 'random' ? PT.hash(i, 3, sd) : p.order === 'wave' ? 1 - (cx + cy) / Math.max(1, p.cols + p.rows - 1) : 0;
+      const v = t * K + o, k = Math.floor(v), l = v - k, A = shots[k % K], B = shots[(k + 1) % K], m = ease(PT.clamp((l - 1 + move) / move, 0, 1)), stay = B.ch === A.ch && B.run === A.run;
+      if (keepAxes) PT.cur.axes = e.at(PT.mod(t + PT.hash(i, 8, sd), 1)); f.setAxes(PT.cur.axes);
+      /* centre of the view in the glyph's own box, so it stays on the same part while the axes move */
+      const view = (s, l) => { const q = PT.m(s.ch), z = base * s.z, d = p.drift * .35 * (l - .5) * Math.min(cw, chh) / z; return [s.u * (q.l + q.r) - q.l + s.dx * d, s.v * (q.a + q.d) - q.a + s.dy * d, z]; };
+      const cell = (s, w, ox, oy) => {
+        const [bg, ink] = paint(shots[s.run]); g.fillStyle = bg; g.fillRect(x + ox - 1, y + oy - 1, cw + 2, chh + 2);
+        g.save(); g.translate(x + ox + cw / 2, y + oy + chh / 2); g.scale(w[2], w[2]); g.fillStyle = ink; PT.put(g, s.ch, -w[0], -w[1], w[2]); g.restore();
+      };
+      g.save(); g.beginPath(); g.rect(x, y, x2 - x, y2 - y); g.clip();
+      const a = view(A, l);
+      if (m <= 0) cell(A, a, 0, 0);
+      else { const b = view(B, l - 1);
+        if (stay) cell(A, a.map((q, n) => PT.lerp(q, b[n], m)), 0, 0);
+        else { const dx = [1, -1, 0, 0][B.dir] * cw, dy = [0, 0, 1, -1][B.dir] * chh; cell(A, a, -dx * m, -dy * m); g.beginPath(); cell(B, b, dx * (1 - m), dy * (1 - m)); } }
+      g.restore();
+    });
+    PT.cur.axes = keepAxes; f.setAxes(keepAxes);
+  },
+});
+
+/* ---- Ornament (user's references, 2026-12-27): one or two letters repeated by a symmetry until they touch and read as an ornament ---- */
+/* a letter turned, mirrored and scaled about the centre of its ink, as a small raster: outline profiles, and ink points for overlap tests */
+const OR = 96; /* half the raster */
+let orC = null, ORK = .5; /* pixels per unit; less for very wide letters */
+const inkMid = m => [(m.r - m.l) / 2, (m.d - m.a) / 2];
+function stampMask(ch, o, th) {
+  if (!orC) { orC = document.createElement('canvas'); orC.width = orC.height = OR * 2; }
+  const x = orC.getContext('2d', { willReadFrequently: true }), n = OR * 2, [ix, iy] = inkMid(PT.m(ch));
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, n, n); x.fillStyle = '#000';
+  x.translate(OR, OR); x.scale(ORK, ORK); x.rotate(o.a); x.scale(o.m * o.s, o.s); x.rotate(th); PT.put(x, ch, -ix, -iy, 1);
+  const d = x.getImageData(0, 0, n, n).data, bit = new Uint8Array(n * n), L = new Int16Array(n).fill(9999), R = new Int16Array(n).fill(-9999), T = new Int16Array(n).fill(9999), B = new Int16Array(n).fill(-9999), all = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (d[(j * n + i) * 4 + 3] > 127) { bit[j * n + i] = 1; const X = i - OR, Y = j - OR; if (X < L[j]) L[j] = X; if (X > R[j]) R[j] = X; if (Y < T[i]) T[i] = Y; if (Y > B[i]) B[i] = Y; all.push(X, Y); }
+  const pts = [], st = Math.max(1, Math.floor(all.length / 2 / 260)); for (let i = 0; i < all.length; i += st * 2) pts.push(all[i], all[i + 1]);
+  let w = 0, h = 0; for (let i = 0; i < n; i++) { if (R[i] > -9999) w = Math.max(w, Math.max(R[i], -L[i])); if (B[i] > -9999) h = Math.max(h, Math.max(B[i], -T[i])); }
+  return { bit, L, R, T, B, pts, w: w * 2, h: h * 2 };
+}
+/* how far B has to stand from A along one axis to touch it, when it is shifted by off along the other */
+const touch = (P, Q, off) => { const n = OR * 2, o = Math.round(off); let d = -9999; for (let i = Math.max(0, o); i < Math.min(n, n + o); i++) if (P[i] > -9999 && Q[i - o] < 9999) d = Math.max(d, P[i] - Q[i - o] + 1); return d; };
+const hits = (A, B, dx, dy) => { const n = OR * 2; let c = 0; for (let i = 0; i < B.pts.length; i += 2) { const x = Math.round(B.pts[i] + dx) + OR, y = Math.round(B.pts[i + 1] + dy) + OR; if (x >= 0 && y >= 0 && x < n && y < n && A.bit[y * n + x] && ++c > 1) return true; } return false; };
+const PI = Math.PI, it = (a, m, s, y) => ({ a, m, s: s || 1, y: y || 0 });
+/* No plain four-fold pinwheel here on purpose: with L, J, Z, S or 7 it draws a swastika. Cross mirrors every other arm. */
+const SYMM = {
+  turn: { rows: () => [[it(0, 1), it(PI, 1)]] },
+  brick: { rows: () => [[it(0, 1)], [it(PI, 1)]], shift: .5 },
+  mirror: { rows: () => [[it(0, 1), it(0, -1)], [it(PI, -1), it(PI, 1)]] },
+  chain: { rows: s => [[it(0, 1, 1, 0), it(PI, 1, 1, .5), it(0, 1, s, .1), it(PI, 1, s, .5)]] },
+  three: { n: 3, hex: true }, six: { n: 6, hex: true }, cross: { n: 4 },
+};
+function ornItems(S, small) { return S.rows ? S.rows(small).flat() : Array.from({ length: S.n }, (_, k) => it(k * PI * 2 / S.n, S.n === 4 && k % 2 ? -1 : 1)); }
+/* places of the copies in one tile and the two steps of the lattice, in units of the letter (100 = font size) */
+function ornLayout(S, small, chars, th, phi) {
+  const far = Math.max(...chars.map(q => { const m = PT.m(q); return Math.hypot(m.l + m.r, m.a + m.d) / 2; })); ORK = Math.min(.5, (OR - 4) / Math.max(1, far));
+  const items = ornItems(S, small), M = items.map((o, i) => stampMask(chars[i % chars.length], o, th)), pos = items.map(() => [0, 0]);
+  const up = v => v.map(q => q / ORK), big = Math.max(...M.map(q => Math.max(q.w, q.h)), 8), hgt = Math.max(...M.map(q => q.h), 8);
+  if (S.rows) {
+    const rows = S.rows(small); let n = 0, wid = 0;
+    const idx = rows.map(r => r.map(() => n++)), rw = idx.map((ids, r) => {
+      let x = 0; ids.forEach((q, i) => { pos[q] = [x, rows[r][i].y * hgt]; const nx = ids[(i + 1) % ids.length], ny = rows[r][(i + 1) % ids.length].y * hgt; x += Math.max((M[q].w + M[nx].w) * .16, touch(M[q].R, M[nx].L, ny - pos[q][1])); });
+      return x; });
+    wid = Math.max(...rw, 4); idx.forEach((ids, r) => ids.forEach(q => { pos[q][0] = pos[q][0] * wid / rw[r] + r * (S.shift || 0) * wid; }));
+    let y = 0; const y0 = idx.map(() => 0);
+    idx.forEach((ids, r) => {
+      const nx = idx[(r + 1) % idx.length]; let d = hgt * .3; y0[r] = y;
+      for (const a of ids) for (const b of nx) for (let s = -2; s <= 2; s++) { const q = touch(M[a].B, M[b].T, pos[b][0] + s * wid - pos[a][0]); if (q > -9000) d = Math.max(d, q + pos[a][1] - pos[b][1]); }
+      y += d;
+    });
+    idx.forEach((ids, r) => ids.forEach(q => { pos[q][1] += y0[r]; }));
+    return { far, pos: pos.map(up), a: up([wid, 0]), b: up([0, y]) };
+  }
+  /* rosette: the arms move in to the centre until they touch, then the rosettes move together until they touch */
+  const dir = items.map(o => [Math.sin(o.a), -Math.cos(o.a)]), N = items.length; let r = big * 1.1;
+  const free = r => { for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) if (hits(M[i], M[j], (dir[j][0] - dir[i][0]) * r, (dir[j][1] - dir[i][1]) * r)) return false; return true; };
+  while (r > big * .12 && free(r - 1)) r -= 1;
+  /* the lattice may turn against the rosettes: the turn that packs them closest wins (45° only for Cross, which has mirrors) */
+  const step = q => (S.hex ? [0, PI / 3, PI * 2 / 3] : [0, PI / 2, PI / 4, PI * 3 / 4]).map((v, i) => { const l = !S.hex && i > 1 ? Math.SQRT2 : 1; return [Math.cos(v + q) * l, Math.sin(v + q) * l]; });
+  const pack = q => {
+    const st = step(q), clear = L => { for (const s of st) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const dx = s[0] * L + (dir[j][0] - dir[i][0]) * r, dy = s[1] * L + (dir[j][1] - dir[i][1]) * r; if (Math.abs(dx) < big && Math.abs(dy) < big && hits(M[i], M[j], dx, dy)) return false; } return true; };
+    let L = 2 * r + big * 1.1; while (L > big * .8 && clear(L - 1.5)) L -= 1.5; return L;
+  };
+  let best = phi === undefined ? 0 : phi, L = pack(best);
+  if (phi === undefined) for (const d of S.hex ? [8, 16, 24, 30, 36, 44, 52] : [45]) { const q = pack(d * PI / 180); if (q < L - 1) { L = q; best = d * PI / 180; } }
+  const v = best + (S.hex ? PI / 3 : PI / 2);
+  return { far, phi: best, pos: dir.map(d => up([d[0] * r, d[1] * r])), a: up([L * Math.cos(best), L * Math.sin(best)]), b: up([L * Math.cos(v), L * Math.sin(v)]) };
+}
+
+PT.register({
+  id: 'ornament', name: 'Ornament',
+  params: [
+    { key: 'sym', label: 'Symmetry', type: 'select', options: [['turn', 'Head to tail'], ['brick', 'Brick'], ['mirror', 'Mirror'], ['chain', 'Two sizes'], ['three', 'Three'], ['cross', 'Cross'], ['six', 'Six']], def: 'mirror' },
+    { key: 'motif', label: 'Motif', type: 'select', options: [['one', 'One letter'], ['two', 'Two letters']], def: 'one' },
+    { key: 'count', label: 'Letters across', type: 'range', min: 2, max: 18, step: 0.1, def: 5.5 },
+    { key: 'over', label: 'Overlap', type: 'range', min: -0.3, max: 0.4, step: 0.01, def: 0.02 },
+    { key: 'small', label: 'Second size', type: 'range', min: 0.3, max: 1, step: 0.01, def: 0.6 },
+    { key: 'angle', label: 'Angle', type: 'int', min: -45, max: 45, def: 0 },
+    { key: 'poses', label: 'Ornaments per loop', type: 'int', min: 1, max: 8, def: 4 },
+    { key: 'next', label: 'Next letter each time', type: 'bool', def: true },
+    { key: 'wave', label: 'Wave', type: 'range', min: 0, max: 1, step: 0.01, def: 0.5 },
+    { key: 'travel', label: 'Travel', type: 'int', min: -3, max: 3, def: 0 },
+  ],
+  draw(g, e) {
+    const { W, H, t, p, min } = e, TAU = PT.TAU, S = e.S, sd = S.seed, c = S.colors, f = PT.cur.font, keepAxes = PT.cur.axes, Y = SYMM[p.sym] || SYMM.six, K = p.poses, Q = keepAxes ? 24 : 1;
+    const pool = [...new Set(e.chars)].filter(q => q.trim() && f.meta.gidOf(q)); if (!pool.length) return;
+    if (e.store.font !== f) { e.store.font = f; e.store.lay = {}; }
+    const lettersOf = k => { const i = p.next ? PT.mod(k, K) * (p.motif === 'two' ? 2 : 1) : 0; return p.motif === 'two' ? [pool[i % pool.length], pool[(i + 1) % pool.length]] : [pool[i % pool.length]]; }, turnOf = k => k * TAU / K;
+    /* the layout of a pose is solved at 24 moments of the loop, as the letters change their shape with the axes */
+    const solve = (k, q) => { const key = PT.mod(k, K) + '/' + q; if (!e.store.lay[key]) { const phi = q ? solve(k, 0).phi : undefined; if (keepAxes) PT.cur.axes = e.at(q / Q); f.setAxes(PT.cur.axes); e.store.lay[key] = ornLayout(Y, p.small, lettersOf(k), turnOf(PT.mod(k, K)), phi); PT.cur.axes = keepAxes; f.setAxes(keepAxes); } return e.store.lay[key]; };
+    const L2 = (u, v, m) => [PT.lerp(u[0], v[0], m), PT.lerp(u[1], v[1], m)], mixLay = (A, B, m) => m <= 0 ? A : { far: PT.lerp(A.far, B.far, m), pos: A.pos.map((q, i) => L2(q, B.pos[i], m)), a: L2(A.a, B.a, m), b: L2(A.b, B.b, m) };
+    const at = k => { const v = t * Q, q = Math.floor(v) % Q; return mixLay(solve(k, q), solve(k, (q + 1) % Q), Q > 1 ? v - Math.floor(v) : 0); };
+    const v = t * K, k = Math.floor(v), l = v - k, ease = u => u < .5 ? 4 * u ** 3 : 1 - Math.pow(-2 * u + 2, 3) / 2, hold = .45, u = PT.clamp((l - hold) / (1 - hold), 0, 1), still = K === 1;
+    const lay = !still && u > 0 ? mixLay(at(k), at(k + 1), ease(u)) : at(k), items = ornItems(Y, p.small);
+    const s = min / p.count / 70 / Math.max(1, lay.far / 85), z = 1 - p.over, a = lay.a.map(q => q * z), b = lay.b.map(q => q * z), A = lettersOf(k), B = lettersOf(k + 1);
+    g.save(); g.translate(W / 2, H / 2); g.rotate(p.angle * PI / 180); g.scale(s, s);
+    const D = Math.hypot(W, H) / 2 / s, det = Math.max(1, Math.abs(a[0] * b[1] - a[1] * b[0])), pad = lay.far * 2.4, ni = Math.min(60, Math.ceil((D + pad) * Math.hypot(...b) / det)), nj = Math.min(60, Math.ceil((D + pad) * Math.hypot(...a) / det)), run = t * p.travel;
+    const mid = lay.pos.reduce((q, w) => [q[0] + w[0] * z / items.length, q[1] + w[1] * z / items.length], [0, 0]);
+    /* flatten: canvas transforms per letter are cheap, off-post letters are skipped */
+    const ca = Math.cos(p.angle * PI / 180), sa = Math.sin(p.angle * PI / 180);
+    for (let j = -nj; j <= nj; j++) for (let i = -ni; i <= ni; i++) for (let n = 0; n < items.length; n++) {
+      const o = items[n], x = (i + run) * a[0] + j * b[0] + lay.pos[n][0] * z - mid[0], y = (i + run) * a[1] + j * b[1] + lay.pos[n][1] * z - mid[1];
+      const sx = (x * ca - y * sa) * s, sy = (x * sa + y * ca) * s, R = lay.far * 1.25 * s; if (Math.abs(sx) > W / 2 + R || Math.abs(sy) > H / 2 + R) continue;
+      const late = Math.min(1, Math.hypot(sx, sy) / (Math.hypot(W, H) / 2)) * p.wave * .5, m = still ? 0 : ease(PT.clamp((u - late) / (1 - p.wave * .5), 0, 1));
+      const ch0 = A[n % A.length], ch1 = B[n % B.length], swap = ch0 !== ch1, ch = swap && m > .5 ? ch1 : ch0, sq = swap ? Math.max(.02, Math.abs(Math.cos(m * PI))) : 1;
+      const [ix, iy] = inkMid(PT.m(ch));
+      g.fillStyle = S.colorMode === 'mono' ? c[0] : S.colorMode === 'first' ? (n === 0 ? c[1] : c[0]) : S.colorMode === 'random' ? c[Math.floor(PT.hash(n, j, sd) * 3)] : c[items.length === 4 ? [0, 1, 0, 2][n] : (n + (items.length < 3 ? PT.mod(j, 3) : 0)) % 3];
+      g.save(); g.translate(x, y); g.rotate(o.a); g.scale(o.m * o.s, o.s); g.scale(sq, 1); g.rotate(turnOf(k) + m * TAU / K); PT.put(g, ch, -ix, -iy, s); g.restore();
+    }
+    g.restore();
+  },
+});
+
+/* ---- Fold (user's reference, 2026-12-27): lines run into a bent fold from both sides, getting thinner and darker ---- */
+/* each side is set flat on its own frame, then its columns are squeezed between the edge of the post and the fold */
+PT.register({
+  id: 'fold', name: 'Fold',
+  params: [
+    { key: 'dir', label: 'Reads', type: 'select', options: [['up', 'Upwards'], ['across', 'Across']], def: 'up' },
+    { key: 'move', label: 'Motion', type: 'select', options: [['focus', 'Accordion'], ['step', 'Steps'], ['swing', 'Swing'], ['bend', 'Bending'], ['flow', 'Flow']], def: 'focus' },
+    { key: 'rows', label: 'Lines', type: 'range', min: 1.4, max: 8, step: 0.1, def: 3 },
+    { key: 'bend', label: 'Bend', type: 'range', min: 0, max: 0.36, step: 0.005, def: 0.17 },
+    { key: 'waves', label: 'Waves', type: 'range', min: 0.2, max: 3, step: 0.05, def: 0.9 },
+    { key: 'swim', label: 'Bend travels', type: 'int', min: -3, max: 3, def: 0 },
+    { key: 'travel', label: 'Into the fold', type: 'int', min: -3, max: 3, def: 1 },
+    { key: 'fade', label: 'Shade', type: 'range', min: 0, max: 1, step: 0.01, def: 0.8 },
+    { key: 'gap', label: 'Line gap', type: 'range', min: 0, max: 0.3, step: 0.01, def: 0.07 },
+    { key: 'lag', label: 'Axis delay', type: 'range', min: 0, max: 0.3, step: 0.01, def: 0.08 },
+    { key: 'mirror', label: 'Mirror the far side', type: 'bool', def: false },
+  ],
+  draw(g, e) {
+    const { W, H, t, p, min } = e, TAU = PT.TAU, S = e.S, c = S.colors, sc = density(g), f = PT.cur.font, keepAxes = PT.cur.axes, up = p.dir === 'up', U = up ? H : W, V = up ? W : H;
+    /* short words share a line, a long one has its own */
+    const lines = []; for (const w of e.words.filter(Boolean)) { const l = lines[lines.length - 1]; if (l && [...l].length < 4) lines[lines.length - 1] = l + ' ' + w; else lines.push(w); }
+    if (!lines.length) return;
+    const N = lines.length, P = N === 1 ? 3 : N === 2 ? 4 : N, T = P * p.travel, q = 1 - 1 / p.rows, pad = min * .022;
+    const inkOf = i => S.colorMode === 'mono' ? c[0] : S.colorMode === 'first' ? c[i === 0 ? 1 : 0] : S.colorMode === 'random' ? c[Math.floor(PT.hash(i, 2, S.seed) * 3)] : c[i === P - 1 && P % 3 === 1 ? 1 : i % 3];
+    /* one thing moves at a time. Steps: the lines go one place on and stand. Accordion: the lines stay, each opens in turn.
+       Swing: the fold goes from side to side. Bending: the fold bends one way, then the other. Flow: the lines run evenly */
+    const io = u => u < .5 ? 8 * u ** 4 : 1 - Math.pow(-2 * u + 2, 4) / 2, stepped = (v, hold) => Math.floor(v) + io(PT.clamp((v - Math.floor(v) - hold) / (1 - hold), 0, 1));
+    const run = p.move === 'flow' ? t * T : p.move === 'step' ? stepped(t * T, .4) : 0;
+    const slow = v => { const s = Math.sin(TAU * v); return s * 1.5 - s ** 3 * .5; }, mid = p.move === 'swing' ? .5 + .3 * slow(t) : .5, amp = p.bend * (p.move === 'bend' ? slow(t + .25) : 1);
+    const far = V * Math.min(1, (p.move === 'swing' ? .8 : .5) + p.bend), rgb = [1, 3, 5].map(i => parseInt(S.bg.slice(i, i + 2), 16)).join(',');
+    /* lines get thinner by the same share each time, so a step into the fold looks like the step before */
+    const at = x => 1 - Math.pow(q, x);
+    const side = (n, flip) => {
+      const x = off(n, U, far, sc), k0 = Math.floor(run), fr = run - k0, nf = Math.max(2, Math.round(p.rows * 1.7));
+      let edges = null;
+      if (p.move === 'focus') { const fo = stepped(t * nf * (p.travel || 1), .4), w = Array.from({ length: nf }, (_, i) => { let d = Math.abs(PT.mod(i - fo, nf)); d = Math.min(d, nf - d); return .16 + 1.6 * PT.smooth(1 - d); }), sum = w.reduce((a, b) => a + b, 0); let s = 0; edges = [0, ...w.map(v => (s += v / sum))]; }
+      for (let j = edges ? 0 : -1; j < (edges ? nf : 60); j++) {
+        const x0 = j + fr, a = (edges ? edges[j] : at(x0)) * far, b = (edges ? edges[j + 1] : at(x0 + 1)) * far, h = b - a; if (b <= 0) continue;
+        const thin = edges ? 1 : PT.smooth((h / V - .007) / .028); if (thin <= 0 || h * sc < 1) break; /* the thinnest lines go out, or the fold turns to noise */
+        const i = PT.mod(j - k0, P), g0 = h * p.gap, y = flip ? far - b + g0 / 2 : a + g0 / 2;
+        if (keepAxes) PT.cur.axes = e.at(PT.mod(t - x0 * p.lag, 1)); f.setAxes(PT.cur.axes);
+        fillWord(x, lines[i % N], pad, y, U - pad * 2, h - g0, inkOf(i));
+        if (p.fade > 0 || thin < 1) {
+          const gr = x.createLinearGradient(0, flip ? far - a : a, 0, flip ? far - b : b), al = v => `rgba(${rgb},${1 - (1 - v) * thin})`;
+          gr.addColorStop(0, al(0)); gr.addColorStop(.25, al(p.fade * .1)); gr.addColorStop(1, al(p.fade));
+          x.save(); x.globalCompositeOperation = 'source-atop'; x.fillStyle = gr; x.fillRect(0, y, U, h - g0); x.restore();
+        }
+      }
+      PT.cur.axes = keepAxes; f.setAxes(keepAxes);
+      return x.canvas;
+    };
+    const A = side(0, false), B = p.mirror ? A : side(1, true), o = PT.hash(S.seed, 6, 1);
+    g.save(); if (up) { g.translate(0, H); g.rotate(-Math.PI / 2); }
+    const n = Math.round(U * sc), st = 1 / sc;
+    for (let i = 0; i < n; i++) {
+      const u = i / n, a = TAU * (u * p.waves - t * p.swim + o), F = V * PT.clamp(mid + amp * (Math.sin(a) * .86 + Math.sin(a * 2 + 1.3) * .14), .02, .98), h = V - F, x = i * st;
+      g.drawImage(A, i, 0, 1, A.height, x, 0, st, F);
+      if (p.mirror) { g.save(); g.translate(0, V); g.scale(1, -1); g.drawImage(A, i, 0, 1, A.height, x, 0, st, h); g.restore(); }
+      else g.drawImage(B, i, 0, 1, B.height, x, F, st, h);
+    }
+    g.restore();
+  },
+});
+
+/* ---- Pages (user's idea after Fold, 2026-12-27): words on pages that bend and turn over the spine, several in the air at once ---- */
+PT.register({
+  id: 'pages', name: 'Pages',
+  params: [
+    { key: 'dir', label: 'Reads', type: 'select', options: [['up', 'Upwards'], ['across', 'Across']], def: 'up' },
+    { key: 'lines', label: 'Lines on a page', type: 'int', min: 1, max: 5, def: 1 },
+    { key: 'pages', label: 'Pages per loop', type: 'int', min: 2, max: 16, def: 8 },
+    { key: 'air', label: 'In the air at once', type: 'range', min: 0.4, max: 4, step: 0.1, def: 2 },
+    { key: 'curl', label: 'Curl', type: 'range', min: 0, max: 1.6, step: 0.05, def: 0.9 },
+    { key: 'persp', label: 'Perspective', type: 'range', min: 0, max: 0.6, step: 0.01, def: 0.28 },
+    { key: 'shade', label: 'Shade', type: 'range', min: 0, max: 1, step: 0.01, def: 0.5 },
+    { key: 'paper', label: 'Coloured pages', type: 'bool', def: true },
+    { key: 'back', label: 'Turn backwards', type: 'bool', def: false },
+  ],
+  draw(g, e) {
+    const { W, H, p, min } = e, S = e.S, c = S.colors, sc = density(g), f = PT.cur.font, keepAxes = PT.cur.axes, up = p.dir === 'up', U = up ? H : W, V = up ? W : H, R = V / 2, M = p.pages;
+    const words = e.words.filter(Boolean); if (!words.length) return;
+    const pool = S.colorMode === 'mono' ? [S.bg, c[0]] : [S.bg, ...c], N = pool.length, seedHop = S.colorMode === 'random' ? S.seed % N : 0;
+    /* sheets run 0, 1, 2 … for ever; sheet n lifts at tt = n and lands at n + air. Faces repeat after M sheets */
+    const tt = PT.mod(p.back ? 1 - e.t : e.t, 1) * M, first = Math.floor(tt), landed = Math.floor(tt - p.air); let slot = 3;
+    const face = (n, side) => {
+      const k = PT.mod(n, M), x = off(slot++, U, R, sc), L = p.lines, h = R / L, pad = min * .024;
+      let gi = PT.mod(k + (side ? N - 1 : 0) + seedHop, N); if (k === M - 1 && N > 2 && M % N === 1) gi = (gi + 1) % N;
+      const ground = p.paper ? pool[gi] : S.bg, inks = pool.filter(q => q !== ground).sort((a, b) => Math.abs(lum(b) - lum(ground)) - Math.abs(lum(a) - lum(ground)));
+      x.fillStyle = ground; x.fillRect(0, 0, U + 1, R + 1);
+      if (keepAxes) PT.cur.axes = e.at(PT.mod(e.t + (k * 2 + side) * .17, 1)); f.setAxes(PT.cur.axes);
+      for (let l = 0; l < L; l++) { const near = inks.length > 1 && Math.abs(lum(inks[1]) - lum(ground)) > .32; fillWord(x, words[((k * 2 + side) * L + l) % words.length], pad, l * h + pad * (l ? .5 : 1), U - pad * 2, h - pad * (L > 1 ? 1.5 : 2), inks[near ? (k + l + side) % 2 : 0]); }
+      PT.cur.axes = keepAxes; f.setAxes(keepAxes);
+      return x.canvas;
+    };
+    g.save(); if (up) { g.translate(0, H); g.rotate(-Math.PI / 2); }
+    /* the two open pages underneath */
+    g.drawImage(face(landed, 1), 0, 0, U, R); g.drawImage(face(first + 1, 0), 0, R, U, R);
+    /* pages in the air: a page is cut into strips along the spine, the outer ones lag behind (curl) */
+    const n = Math.max(24, Math.ceil(R * sc / 3)), air = [];
+    for (let s = landed + 1; s <= first; s++) {
+      const u = PT.clamp((tt - s) / p.air, 0, 1), th = Math.PI * (.5 - .5 * Math.cos(Math.PI * u)), st = []; let x = 0, z = 0, X = 0;
+      for (let i = 0; i < n; i++) {
+        const a = PT.clamp(th - p.curl * Math.sin(th) * ((i + .5) / n - .25), 0, Math.PI); x += Math.cos(a) / n; z += Math.sin(a) / n;
+        const k = 1 / (1 - z * p.persp), X1 = x * k; st.push([X, X1, k, a]); X = X1;
+      }
+      air.push({ st, front: face(s, 0), rear: face(s, 1) });
+    }
+    const snap = v => Math.round(v * sc) / sc; /* strips meet on whole pixels, or their shade overlaps in bands */
+    /* on the right the page that is further on lies on top, on the left it lies below */
+    for (const right of [true, false]) for (const q of right ? air.slice().reverse() : air) q.st.forEach(([a, b, k, an], i) => {
+      if ((a + b >= 0) !== right) return;
+      const fw = b >= a, cv = fw ? q.front : q.rear, ch = cv.height / n, sy = fw ? i * ch : cv.height - (i + 1) * ch, y = snap(R + Math.min(a, b) * R), h = snap(R + Math.max(a, b) * R) - y, w = U * k; if (h <= 0) return;
+      g.drawImage(cv, 0, sy, U * sc, Math.max(.5, ch), (U - w) / 2, y, w, h);
+      const dim = p.shade * .62 * Math.pow(Math.sin(an), 1.3) * (fw ? 1 : .8); if (dim > .01) { g.fillStyle = `rgba(0,0,0,${dim})`; g.fillRect((U - w) / 2, y, w, h); }
+    });
+    g.restore();
   },
 });

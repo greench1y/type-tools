@@ -1,4 +1,4 @@
-/* Kinetic Type — twenty patterns (Type Patterns, two from Type Lab, four of its own), drawn with the loaded font through HarfBuzz.
+/* Kinetic Type — twenty-four patterns (Type Patterns, two from Type Lab, eight of its own), drawn with the loaded font through HarfBuzz.
    Palettes of a ground and three inks; a variable font runs its axis lanes underneath. Seamless loops, PNG or MP4. */
 import { $, esc, clamp, shell, panel, toast, download, canvasBlob, recordMP4, FORMATS, pick, zip } from '../shared/core.js';
 import { PT } from './patterns.js';
@@ -112,7 +112,11 @@ const PNOTES = {
   stack: 'Letters stamped along a path in flat colours, each keeping the axes of the moment it was laid.',
   modules: 'Words fill a grid of unequal cells; the grid snaps from layout to layout while some cells bend and break.',
   mosh: 'Rows of words fall apart into blocks and come together as the next words.',
-  tracker: 'Boxes with coordinates hunt over the letters, invert or enlarge what they catch.',
+  tracker: 'Windows open over the words and show their letters in another colour, mirrored, or one letter whole.',
+  details: 'Close-ups in a grid: the camera travels over the curves and joints of a letter, then the next one pushes in.',
+  ornament: 'Letters repeated by a symmetry until they touch. They turn together into the next ornament. Type one letter to keep to it.',
+  fold: 'Lines run into a bent fold from both sides, thinner and darker with every step.',
+  pages: 'Words on pages that bend and turn over the spine, several in the air at once.',
   badge: 'A round emblem: rings of text turning round a big letter in the middle.',
 };
 const patParams = id => { const pt = PT.byId[id], o = {}, sv = (P.pp || {})[id] || {}; for (const q of pt.params) o[q.key] = typeof sv[q.key] === typeof q.def ? sv[q.key] : q.def; return o; };
@@ -262,7 +266,7 @@ function buildPanel() {
       else if (q.type === 'bool') ui.check(g, q.label, get, v => set(q.key, v));
       else ui.seg(g, q.label, q.options, get, v => set(q.key, v));
     }
-    if (['space', 'fall', 'flow', 'flap', 'orbits', 'stack', 'modules', 'mosh', 'tracker'].includes(id)) ui.button(g, 'New scatter', () => { P.seed = 1 + Math.floor(Math.random() * 9999); save(); render(t); });
+    if (['space', 'fall', 'flow', 'flap', 'orbits', 'stack', 'modules', 'mosh', 'tracker', 'details', 'ornament', 'fold'].includes(id)) ui.button(g, 'New scatter', () => { P.seed = 1 + Math.floor(Math.random() * 9999); save(); render(t); });
     ui.button(g, 'Defaults', () => { if (P.pp) delete P.pp[id]; save(); buildPanel(); render(t); });
   }
   ui.seg(g, 'Glyphs', [['0', 'Filled'], ['1', 'Outline']], () => P.outline ? '1' : '0', v => P.outline = v === '1');
@@ -373,6 +377,14 @@ function randPat(id) {
       if (id === 'flap' && q.key === 'dur') { lo = .55; hi = .85; }
       if (id === 'flap' && q.key === 'turns') hi = 2;
       if (id === 'stack' && q.key === 'len') lo = .4;
+      if (id === 'ornament' && q.key === 'over') { lo = -.05; hi = .12; }
+      if (id === 'pages' && q.key === 'pages') { lo = 5; hi = 11; }
+      if (id === 'pages' && q.key === 'lines') hi = 3;
+      if (id === 'fold' && q.key === 'travel') { lo = 1; hi = 2; }
+      if (id === 'fold' && q.key === 'swim') { lo = -1; hi = 1; }
+      if (id === 'ornament' && q.key === 'count') { lo = 4; hi = 10; }
+      if (id === 'ornament' && q.key === 'poses') { lo = 3; hi = 5; }
+      if (id === 'details' && q.key === 'zoom') { lo = 1.4; hi = 3.4; }
       if (id === 'space' && q.key === 'count') hi = Math.min(hi, 220);
       const v = clamp(q.def + (Math.random() * 2 - 1) * (hi - lo) * .3, lo, hi);
       o[q.key] = q.type === 'int' ? Math.round(v) : Math.round(v / q.step) * q.step;
