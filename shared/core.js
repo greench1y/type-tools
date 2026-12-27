@@ -18,6 +18,7 @@ export const TOOLS = [
   { id: 'kinetic', name: 'Kinetic Type', url: '../Kinetic-Type/index.html', ready: true },
   { id: 'holiday', name: 'Holiday Type', url: '../Holiday-Type/index.html', ready: true },
   { id: 'animal', name: 'Animal Type', url: '../Animal-Type/index.html', ready: true },
+  { id: 'portrait', name: 'Portrait Type', url: '../Portrait-Type/index.html', ready: true },
 ];
 
 /* ---------- font library (shared with Font Bench) ---------- */
